@@ -1,7 +1,8 @@
-import { AlertTriangle, CheckCircle2, FileJson, Loader2, Upload } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, FileJson, Loader2, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusPill } from "../../components/StatusPill";
+import { createDemoArchiveFile } from "../../lib/demo/demoArchive";
 import { pickJsonFile, type PickedJsonFile } from "../../lib/filePicker";
 import { formatDate, pluralize } from "../../lib/format";
 import type { ImportPreview, ImportReceipt, ImportSummary, PreparedImport } from "../../lib/types";
@@ -10,6 +11,7 @@ type ImportScreenProps = {
   onPreview: (file: PickedJsonFile) => Promise<PreparedImport>;
   onImport: (preparedImport: PreparedImport) => Promise<ImportReceipt>;
   onLookupImport: (importId: string) => Promise<ImportSummary | undefined>;
+  onOpenAskArchive: () => void;
   onViewImportHistory: (importId?: string) => void;
 };
 
@@ -20,14 +22,27 @@ type ImportState = {
   error?: string;
   receipt?: ImportReceipt;
   duplicateImport?: ImportSummary;
+  isDemoArchive?: boolean;
 };
 
-export function ImportScreen({ onLookupImport, onPreview, onImport, onViewImportHistory }: ImportScreenProps) {
+export function ImportScreen({ onLookupImport, onPreview, onImport, onOpenAskArchive, onViewImportHistory }: ImportScreenProps) {
   const [state, setState] = useState<ImportState>({});
   const [isPicking, setIsPicking] = useState(false);
+  const [isLoadingDemo, setIsLoadingDemo] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
 
-  const canImport = Boolean(state.preparedImport && !isImporting);
+  const canImport = Boolean(state.preparedImport && !isPicking && !isLoadingDemo && !isImporting);
+  const isBusy = isPicking || isLoadingDemo || isImporting;
+
+  async function previewPickedFile(file: PickedJsonFile, isDemoArchive: boolean) {
+    const preparedImport = await onPreview(file);
+    setState({
+      file,
+      preparedImport,
+      preview: preparedImport.preview,
+      isDemoArchive
+    });
+  }
 
   async function handlePickFile() {
     setIsPicking(true);
@@ -39,17 +54,26 @@ export function ImportScreen({ onLookupImport, onPreview, onImport, onViewImport
         return;
       }
 
-      const preparedImport = await onPreview(file);
-      setState({
-        file,
-        preparedImport,
-        preview: preparedImport.preview
-      });
+      await previewPickedFile(file, false);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not read the selected file.";
       setState({ error: message });
     } finally {
       setIsPicking(false);
+    }
+  }
+
+  async function handleLoadDemoArchive() {
+    setIsLoadingDemo(true);
+    setState({});
+
+    try {
+      await previewPickedFile(createDemoArchiveFile(), true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not load the demo archive.";
+      setState({ error: message });
+    } finally {
+      setIsLoadingDemo(false);
     }
   }
 
@@ -92,15 +116,26 @@ export function ImportScreen({ onLookupImport, onPreview, onImport, onViewImport
         title="Claude Export"
         description="Preview the JSON structure before writing conversations to the local database."
         actions={
-          <button
-            type="button"
-            onClick={handlePickFile}
-            disabled={isPicking || isImporting}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isPicking ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Upload size={17} aria-hidden="true" />}
-            Select JSON
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void handleLoadDemoArchive()}
+              disabled={isBusy}
+              className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isLoadingDemo ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <FileJson size={17} aria-hidden="true" />}
+              Load Demo Archive
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePickFile()}
+              disabled={isBusy}
+              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isPicking ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Upload size={17} aria-hidden="true" />}
+              Select JSON
+            </button>
+          </div>
         }
       />
 
@@ -151,13 +186,27 @@ export function ImportScreen({ onLookupImport, onPreview, onImport, onViewImport
                       View Import History
                     </button>
                   ) : null}
+                  {!state.receipt.duplicateSourceId ? (
+                    <button
+                      type="button"
+                      onClick={onOpenAskArchive}
+                      className="mt-3 inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100"
+                    >
+                      Open Ask Archive <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </div>
           ) : null}
 
           {!state.preview ? (
-            <EmptyImportState isPicking={isPicking} onPickFile={handlePickFile} />
+            <EmptyImportState
+              isLoadingDemo={isLoadingDemo}
+              isPicking={isPicking}
+              onLoadDemoArchive={handleLoadDemoArchive}
+              onPickFile={handlePickFile}
+            />
           ) : (
             <div className="space-y-5">
               <div className="rounded-lg border border-line bg-white p-5 shadow-soft">
@@ -166,6 +215,7 @@ export function ImportScreen({ onLookupImport, onPreview, onImport, onViewImport
                     <div className="flex items-center gap-2">
                       <FileJson size={18} className="text-slate-500" aria-hidden="true" />
                       <p className="truncate text-sm font-semibold text-slate-900">{fileMeta}</p>
+                      {state.isDemoArchive ? <StatusPill>Demo archive</StatusPill> : null}
                     </div>
                     <p className="mt-2 text-sm text-slate-600">
                       {pluralize(state.preview.detectedConversationCount, "conversation")} detected
@@ -192,7 +242,17 @@ export function ImportScreen({ onLookupImport, onPreview, onImport, onViewImport
   );
 }
 
-function EmptyImportState({ isPicking, onPickFile }: { isPicking: boolean; onPickFile: () => void }) {
+function EmptyImportState({
+  isLoadingDemo,
+  isPicking,
+  onLoadDemoArchive,
+  onPickFile
+}: {
+  isLoadingDemo: boolean;
+  isPicking: boolean;
+  onLoadDemoArchive: () => void;
+  onPickFile: () => void;
+}) {
   return (
     <div className="flex min-h-[420px] items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-8">
       <div className="max-w-md text-center">
@@ -203,15 +263,26 @@ function EmptyImportState({ isPicking, onPickFile }: { isPicking: boolean; onPic
         <p className="mt-2 text-sm leading-6 text-slate-600">
           The app reads the file locally and shows a preview before saving anything.
         </p>
-        <button
-          type="button"
-          onClick={onPickFile}
-          disabled={isPicking}
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isPicking ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Upload size={17} aria-hidden="true" />}
-          Select JSON
-        </button>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => void onLoadDemoArchive()}
+            disabled={isPicking || isLoadingDemo}
+            className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isLoadingDemo ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <FileJson size={17} aria-hidden="true" />}
+            Load Demo Archive
+          </button>
+          <button
+            type="button"
+            onClick={() => void onPickFile()}
+            disabled={isPicking || isLoadingDemo}
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isPicking ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Upload size={17} aria-hidden="true" />}
+            Select JSON
+          </button>
+        </div>
       </div>
     </div>
   );

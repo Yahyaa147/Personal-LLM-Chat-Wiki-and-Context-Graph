@@ -181,6 +181,10 @@ export default function App() {
     setActiveView("imports");
   }, []);
 
+  const openAskArchive = useCallback(() => {
+    setActiveView("ask");
+  }, []);
+
   const openAllConversations = useCallback(async () => {
     if (storage) {
       const nextConversations = await refreshConversations(storage);
@@ -316,6 +320,7 @@ export default function App() {
           onLookupImport={getImportDetails}
           onPreview={previewImport}
           onImport={confirmImport}
+          onOpenAskArchive={openAskArchive}
           onViewImportHistory={openImportHistory}
         />
       );
@@ -408,6 +413,7 @@ export default function App() {
     imports,
     openImportHistory,
     openImportConversations,
+    openAskArchive,
     openAllConversations,
     openFavorites,
     openConversation,
