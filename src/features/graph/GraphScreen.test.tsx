@@ -129,7 +129,7 @@ function snapshotFixture(status: ConversationGraphSnapshot["status"]): Conversat
     generatedAt: "2024-01-01T00:00:00.000Z",
     provider: "Mock" as const,
     embeddingModel: "gemini-embedding-001",
-    answerModel: "gemini-2.5-flash-lite" as const,
+    answerModel: "gemini-3.1-flash-lite" as const,
     fingerprint: `fingerprint-${status}`,
     options: {
       similarityThreshold: 0.72,
@@ -218,7 +218,7 @@ function snapshotFixture(status: ConversationGraphSnapshot["status"]): Conversat
         label: {
           fingerprint: "fingerprint-ready",
           provider: "Mock",
-          model: "gemini-2.5-flash-lite",
+          model: "gemini-3.1-flash-lite",
           communityId: "community-1",
           label: "RAG Indexing",
           summary: "Manual indexing and evidence status.",

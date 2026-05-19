@@ -85,7 +85,7 @@ describe("GraphService utilities", () => {
       {
         fingerprint: "fingerprint-1",
         provider: "Mock",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         generatedAt: "2024-01-01T00:00:00.000Z",
         allowedCommunityIds: new Set(["community-1"])
       }
@@ -95,7 +95,7 @@ describe("GraphService utilities", () => {
       {
         fingerprint: "fingerprint-1",
         provider: "Mock",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         communityId: "community-1",
         label: "RAG Indexing",
         summary: "Manual indexing and evidence status.",

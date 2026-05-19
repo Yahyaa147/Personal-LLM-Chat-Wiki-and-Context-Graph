@@ -2,7 +2,7 @@ import { isTauriRuntime } from "../environment";
 import type { RagAnswer, RagAnswerModel } from "../types";
 
 export const GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
-export const DEFAULT_RAG_ANSWER_MODEL: RagAnswerModel = "gemini-2.5-flash-lite";
+export const DEFAULT_RAG_ANSWER_MODEL: RagAnswerModel = "gemini-3.1-flash-lite";
 
 export type RagProviderName = "Gemini" | "Mock";
 

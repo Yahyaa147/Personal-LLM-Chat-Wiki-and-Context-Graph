@@ -229,7 +229,7 @@ describe("MemoryContextGraphRepository import summaries", () => {
     ]);
 
     await expect(
-      repository.getRagIndexStatus("Gemini", "gemini-embedding-001", "gemini-2.5-flash-lite", true)
+      repository.getRagIndexStatus("Gemini", "gemini-embedding-001", "gemini-3.1-flash-lite", true)
     ).resolves.toMatchObject({
       totalChunks: 3,
       embeddedChunks: 1,
@@ -273,7 +273,7 @@ describe("MemoryContextGraphRepository import summaries", () => {
       {
         fingerprint: "fingerprint-1",
         provider: "Mock",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         communityId: "community-1",
         label: "RAG Indexing",
         summary: "Manual indexing and evidence status.",
@@ -281,11 +281,11 @@ describe("MemoryContextGraphRepository import summaries", () => {
       }
     ]);
 
-    await expect(repository.getConversationGraphLabels("fingerprint-1", "Mock", "gemini-2.5-flash-lite")).resolves.toEqual([
+    await expect(repository.getConversationGraphLabels("fingerprint-1", "Mock", "gemini-3.1-flash-lite")).resolves.toEqual([
       {
         fingerprint: "fingerprint-1",
         provider: "Mock",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         communityId: "community-1",
         label: "RAG Indexing",
         summary: "Manual indexing and evidence status.",
@@ -301,7 +301,7 @@ describe("MemoryContextGraphRepository import summaries", () => {
       {
         fingerprint: "fingerprint-1",
         provider: "Mock",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         communityId: "community-1",
         label: "RAG Indexing",
         summary: "Manual indexing and evidence status.",
@@ -309,7 +309,7 @@ describe("MemoryContextGraphRepository import summaries", () => {
       }
     ]);
 
-    await expect(repository.getConversationGraphLabels("fingerprint-2", "Mock", "gemini-2.5-flash-lite")).resolves.toEqual([]);
+    await expect(repository.getConversationGraphLabels("fingerprint-2", "Mock", "gemini-3.1-flash-lite")).resolves.toEqual([]);
   });
 });
 

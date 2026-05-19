@@ -10,7 +10,7 @@ use tauri_plugin_sql::{DbInstances, DbPool};
 const DATABASE_FILE_NAME: &str = "context_graph.sqlite";
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const GEMINI_EMBEDDING_MODEL: &str = "gemini-embedding-001";
-const DEFAULT_RAG_ANSWER_MODEL: &str = "gemini-2.5-flash-lite";
+const DEFAULT_RAG_ANSWER_MODEL: &str = "gemini-3.1-flash-lite";
 
 #[derive(Debug, Deserialize)]
 struct SqlTransactionStatement {
@@ -263,6 +263,16 @@ async fn gemini_generate_answer(
     let client = reqwest::Client::new();
     let url =
         format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
+    let mut generation_config = json!({
+      "temperature": 0.2,
+      "maxOutputTokens": 900
+    });
+
+    if model == "gemini-3.1-flash-lite" {
+        generation_config["thinkingConfig"] = json!({
+          "thinkingLevel": "minimal"
+        });
+    }
 
     let response = client
         .post(url)
@@ -272,10 +282,7 @@ async fn gemini_generate_answer(
             "role": "user",
             "parts": [{ "text": prompt }]
           }],
-          "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 900
-          }
+          "generationConfig": generation_config
         }))
         .send()
         .await
@@ -435,7 +442,8 @@ fn normalize_settings(mut settings: StoredAppSettings) -> StoredAppSettings {
 
 fn normalize_rag_answer_model(model: &str) -> String {
     match model {
-        "gemini-2.5-flash-lite" | "gemini-2.5-flash" => model.to_string(),
+        "gemini-3.1-flash-lite" | "gemini-2.5-flash" => model.to_string(),
+        "gemini-2.5-flash-lite" => DEFAULT_RAG_ANSWER_MODEL.to_string(),
         _ => DEFAULT_RAG_ANSWER_MODEL.to_string(),
     }
 }

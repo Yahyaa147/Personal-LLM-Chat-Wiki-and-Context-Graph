@@ -9,7 +9,7 @@ describe("AskScreen", () => {
       getRagIndexStatus: vi.fn().mockResolvedValue({
         provider: "Gemini",
         embeddingModel: "gemini-embedding-001",
-        answerModel: "gemini-2.5-flash-lite",
+        answerModel: "gemini-3.1-flash-lite",
         hasApiKey: false,
         totalChunks: 3,
         embeddedChunks: 0,
@@ -33,7 +33,7 @@ describe("AskScreen", () => {
         .mockResolvedValueOnce({
           provider: "Gemini",
           embeddingModel: "gemini-embedding-001",
-          answerModel: "gemini-2.5-flash-lite",
+          answerModel: "gemini-3.1-flash-lite",
           hasApiKey: true,
           totalChunks: 1,
           embeddedChunks: 0,
@@ -44,7 +44,7 @@ describe("AskScreen", () => {
         .mockResolvedValue({
           provider: "Gemini",
           embeddingModel: "gemini-embedding-001",
-          answerModel: "gemini-2.5-flash-lite",
+          answerModel: "gemini-3.1-flash-lite",
           hasApiKey: true,
           totalChunks: 1,
           embeddedChunks: 1,
@@ -65,7 +65,7 @@ describe("AskScreen", () => {
         answer: "Use Gemini. [S1]",
         status: "answered",
         provider: "Gemini",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         generatedAt: "2024-01-01T00:00:02.000Z",
         usage: {
           inputTokens: 100,
@@ -165,7 +165,7 @@ describe("AskScreen", () => {
       getRagIndexStatus: vi.fn().mockResolvedValue({
         provider: "Gemini",
         embeddingModel: "gemini-embedding-001",
-        answerModel: "gemini-2.5-flash-lite",
+        answerModel: "gemini-3.1-flash-lite",
         hasApiKey: true,
         totalChunks: 5,
         embeddedChunks: 5,
@@ -178,7 +178,7 @@ describe("AskScreen", () => {
         answer: "I do not have enough indexed archive context to answer that yet.",
         status: "insufficient_context",
         provider: "Gemini",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         generatedAt: "2024-01-01T00:00:02.000Z",
         diagnostics: {
           chunksSearched: 5,
@@ -218,7 +218,7 @@ describe("AskScreen", () => {
       getRagIndexStatus: vi.fn().mockResolvedValue({
         provider: "Gemini",
         embeddingModel: "gemini-embedding-001",
-        answerModel: "gemini-2.5-flash-lite",
+        answerModel: "gemini-3.1-flash-lite",
         hasApiKey: true,
         totalChunks: 1,
         embeddedChunks: 1,
@@ -231,7 +231,7 @@ describe("AskScreen", () => {
         answer: "Use Gemini for the demo. [S99] Manual indexing avoids surprise API calls.",
         status: "answered",
         provider: "Gemini",
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-3.1-flash-lite",
         generatedAt: "2024-01-01T00:00:02.000Z",
         diagnostics: {
           chunksSearched: 1,

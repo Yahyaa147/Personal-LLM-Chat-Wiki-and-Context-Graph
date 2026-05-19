@@ -1108,7 +1108,7 @@ function mapConversationGraphLabel(row: ConversationGraphLabelRow): Conversation
   return {
     fingerprint: row.fingerprint,
     provider: row.provider === "Mock" ? "Mock" : "Gemini",
-    model: row.model === "gemini-2.5-flash" ? "gemini-2.5-flash" : "gemini-2.5-flash-lite",
+    model: row.model === "gemini-2.5-flash" ? "gemini-2.5-flash" : "gemini-3.1-flash-lite",
     communityId: row.communityId,
     label: row.label,
     summary: row.summary,

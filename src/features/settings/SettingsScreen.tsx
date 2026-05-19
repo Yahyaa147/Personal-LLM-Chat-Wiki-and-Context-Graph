@@ -270,8 +270,8 @@ export function SettingsScreen({
                 <p className="text-sm font-semibold text-slate-950">Answer Model</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {[
-                    { value: "gemini-2.5-flash-lite", label: "Flash Lite" },
-                    { value: "gemini-2.5-flash", label: "Flash" }
+                    { value: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" },
+                    { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" }
                   ].map((option) => {
                     const isSelected = settings.ragAnswerModel === option.value;
                     return (

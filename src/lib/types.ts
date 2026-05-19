@@ -143,7 +143,7 @@ export type SearchResult = {
   snippet: string;
 };
 
-export type RagAnswerModel = "gemini-2.5-flash-lite" | "gemini-2.5-flash";
+export type RagAnswerModel = "gemini-3.1-flash-lite" | "gemini-2.5-flash";
 
 export type ChunkEmbeddingRecord = {
   chunkId: string;

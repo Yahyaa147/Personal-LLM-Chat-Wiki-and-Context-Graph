@@ -18,7 +18,7 @@ export type LocalDataInfo = {
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: "system",
-  ragAnswerModel: "gemini-2.5-flash-lite",
+  ragAnswerModel: "gemini-3.1-flash-lite",
   hasGeminiApiKey: false
 };
 
@@ -143,10 +143,19 @@ function normalizeSettings(value: unknown): AppSettings {
 
   return {
     theme: theme === "light" || theme === "dark" || theme === "system" ? theme : DEFAULT_APP_SETTINGS.theme,
-    ragAnswerModel:
-      ragAnswerModel === "gemini-2.5-flash-lite" || ragAnswerModel === "gemini-2.5-flash"
-        ? ragAnswerModel
-        : DEFAULT_APP_SETTINGS.ragAnswerModel,
+    ragAnswerModel: normalizeRagAnswerModel(ragAnswerModel),
     hasGeminiApiKey: typeof hasGeminiApiKey === "boolean" ? hasGeminiApiKey : DEFAULT_APP_SETTINGS.hasGeminiApiKey
   };
+}
+
+function normalizeRagAnswerModel(value: unknown): RagAnswerModel {
+  if (value === "gemini-3.1-flash-lite" || value === "gemini-2.5-flash") {
+    return value;
+  }
+
+  if (value === "gemini-2.5-flash-lite") {
+    return DEFAULT_APP_SETTINGS.ragAnswerModel;
+  }
+
+  return DEFAULT_APP_SETTINGS.ragAnswerModel;
 }
