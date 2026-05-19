@@ -143,6 +143,8 @@ export class RagService {
         diagnostics: {
           ...retrieval.diagnostics,
           hasEnoughEvidence: false,
+          evidenceStatus: "missing",
+          evidenceReason: "No indexed chunks matched this question strongly enough.",
           usageType: "unavailable"
         }
       };
@@ -151,9 +153,16 @@ export class RagService {
     const prompt = buildGroundedPrompt(trimmed, sources);
     const generated = await this.provider.generateAnswer(prompt, model);
     const answer = generated.text.trim();
-    const status = answer ? "answered" : "insufficient_context";
     const usage = generated.usage ?? estimateUsage(prompt, answer);
-    const citationQuality = checkCitationQuality(answer, sources, status);
+    const answerLooksLikeRefusal = isInsufficientContextAnswer(answer);
+    const citationQuality = answerLooksLikeRefusal
+      ? emptyCitationQuality()
+      : checkCitationQuality(answer, sources, answer ? "answered" : "insufficient_context");
+    const hasValidCitation = citationQuality.citedSourceNumbers.length > 0;
+    const status: RagAnswer["status"] =
+      answer && !answerLooksLikeRefusal && hasValidCitation ? "answered" : "insufficient_context";
+    const evidenceStatus = resolveEvidenceStatus(status, citationQuality);
+    const evidenceReason = resolveEvidenceReason(status, citationQuality, answerLooksLikeRefusal);
 
     return {
       question: trimmed,
@@ -166,7 +175,9 @@ export class RagService {
       usage,
       diagnostics: {
         ...retrieval.diagnostics,
-        hasEnoughEvidence: status === "answered" && sources.length > 0,
+        hasEnoughEvidence: evidenceStatus === "supported",
+        evidenceStatus,
+        evidenceReason,
         usageType: generated.usage ? "provider" : "estimated",
         citationQuality
       }
@@ -194,6 +205,8 @@ export class RagService {
         chunksSearched: chunks.length,
         sourcesReturned: sources.length,
         hasEnoughEvidence: false,
+        evidenceStatus: "weak",
+        evidenceReason: "Retrieved chunks are candidate leads until an answer is supported by citations.",
         topScore: sources[0]?.score,
         topScores: sources.map((source) => ({
           sourceNumber: source.sourceNumber,
@@ -228,6 +241,8 @@ function emptyDiagnostics(): RagAnswerDiagnostics {
     chunksSearched: 0,
     sourcesReturned: 0,
     hasEnoughEvidence: false,
+    evidenceStatus: "missing",
+    evidenceReason: "No indexed chunks were available for retrieval.",
     topScores: [],
     usageType: "unavailable",
     citationQuality: emptyCitationQuality()
@@ -244,6 +259,66 @@ function emptyCitationQuality(): CitationQuality {
     checkedSentenceCount: 0,
     claimRows: []
   };
+}
+
+function isInsufficientContextAnswer(answer: string): boolean {
+  const normalized = answer.toLowerCase().replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return true;
+  }
+
+  return [
+    "do not have enough information",
+    "don't have enough information",
+    "not enough information",
+    "do not have enough context",
+    "don't have enough context",
+    "insufficient context",
+    "cannot answer",
+    "can't answer",
+    "sources do not contain",
+    "provided sources do not contain",
+    "provided sources don't contain",
+    "do not contain any record",
+    "don't contain any record",
+    "do not have enough source evidence",
+    "not enough indexed archive context"
+  ].some((phrase) => normalized.includes(phrase));
+}
+
+function resolveEvidenceStatus(
+  status: RagAnswer["status"],
+  citationQuality: CitationQuality
+): RagAnswerDiagnostics["evidenceStatus"] {
+  if (status !== "answered") {
+    return "weak";
+  }
+
+  return citationQuality.status === "fail" ? "weak" : "supported";
+}
+
+function resolveEvidenceReason(
+  status: RagAnswer["status"],
+  citationQuality: CitationQuality,
+  answerLooksLikeRefusal: boolean
+): string | undefined {
+  if (status === "answered" && citationQuality.status !== "fail") {
+    return undefined;
+  }
+
+  if (answerLooksLikeRefusal) {
+    return "The closest source chunks did not contain enough direct evidence to answer confidently.";
+  }
+
+  if (citationQuality.invalidCitations.length > 0) {
+    return "The answer included citations that did not map to returned source cards.";
+  }
+
+  if (citationQuality.citedSourceNumbers.length === 0) {
+    return "The generated answer did not cite any returned source card.";
+  }
+
+  return "The available source evidence was not strong enough for a supported answer.";
 }
 
 export function checkCitationQuality(

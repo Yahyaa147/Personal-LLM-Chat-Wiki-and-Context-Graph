@@ -256,6 +256,7 @@ describe("RagService", () => {
       chunksSearched: 1,
       sourcesReturned: 1,
       hasEnoughEvidence: true,
+      evidenceStatus: "supported",
       usageType: "provider"
     });
     expect(answer.diagnostics.topScore).toBeCloseTo(0.97, 2);
@@ -286,8 +287,53 @@ describe("RagService", () => {
       chunksSearched: 0,
       sourcesReturned: 0,
       hasEnoughEvidence: false,
+      evidenceStatus: "missing",
       topScores: [],
       usageType: "unavailable"
+    });
+  });
+
+  it("treats provider refusal answers as insufficient context with source leads", async () => {
+    const repository = await buildRepository();
+    const service = new RagService(repository, new RefusalProvider());
+
+    await service.buildIndex();
+    const answer = await service.askArchive("When did I get angry?");
+
+    expect(answer.status).toBe("insufficient_context");
+    expect(answer.sources).toHaveLength(1);
+    expect(answer.answer).toContain("do not have enough information");
+    expect(answer.diagnostics).toMatchObject({
+      hasEnoughEvidence: false,
+      evidenceStatus: "weak",
+      evidenceReason: "The closest source chunks did not contain enough direct evidence to answer confidently.",
+      citationQuality: {
+        status: "pass",
+        citedSourceNumbers: [],
+        invalidCitations: [],
+        uncitedClaimCount: 0
+      }
+    });
+  });
+
+  it("treats uncited factual answers as insufficient while keeping citation failure diagnostics", async () => {
+    const repository = await buildRepository();
+    const service = new RagService(repository, new NoCitationProvider());
+
+    await service.buildIndex();
+    const answer = await service.askArchive("What provider should we use?");
+
+    expect(answer.status).toBe("insufficient_context");
+    expect(answer.diagnostics).toMatchObject({
+      hasEnoughEvidence: false,
+      evidenceStatus: "weak",
+      evidenceReason: "The generated answer did not cite any returned source card.",
+      citationQuality: {
+        status: "fail",
+        citedSourceNumbers: [],
+        uncitedSourceNumbers: [1],
+        uncitedClaimCount: 1
+      }
     });
   });
 
@@ -337,6 +383,32 @@ class NoUsageProvider extends TestProvider {
   async generateAnswer(): Promise<RagGenerateResult> {
     return {
       text: "Use Gemini for the RAG demo. [S1]"
+    };
+  }
+}
+
+class RefusalProvider extends TestProvider {
+  async generateAnswer(): Promise<RagGenerateResult> {
+    return {
+      text: "I do not have enough information to answer your question, as the provided sources do not contain any record of you getting angry.",
+      usage: {
+        inputTokens: 10,
+        outputTokens: 8,
+        totalTokens: 18
+      }
+    };
+  }
+}
+
+class NoCitationProvider extends TestProvider {
+  async generateAnswer(): Promise<RagGenerateResult> {
+    return {
+      text: "Use Gemini for the RAG demo.",
+      usage: {
+        inputTokens: 10,
+        outputTokens: 8,
+        totalTokens: 18
+      }
     };
   }
 }

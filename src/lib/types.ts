@@ -229,6 +229,8 @@ export type RagAnswerDiagnostics = {
   chunksSearched: number;
   sourcesReturned: number;
   hasEnoughEvidence: boolean;
+  evidenceStatus: "supported" | "weak" | "missing";
+  evidenceReason?: string;
   topScore?: number;
   topScores: {
     sourceNumber: number;

@@ -76,6 +76,7 @@ describe("AskScreen", () => {
           chunksSearched: 12,
           sourcesReturned: 1,
           hasEnoughEvidence: true,
+          evidenceStatus: "supported",
           topScore: 0.95,
           topScores: [
             {
@@ -143,15 +144,15 @@ describe("AskScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 
     expect(await screen.findByText("Use Gemini. [S1]")).toBeInTheDocument();
-    expect(screen.getByText("Answer Evidence")).toBeInTheDocument();
-    expect(screen.getByText("Citation Quality")).toBeInTheDocument();
+    expect(screen.getByText("Evidence Check")).toBeInTheDocument();
+    expect(screen.getAllByText("Supported").length).toBeGreaterThan(0);
     expect(screen.getByText("pass")).toBeInTheDocument();
-    expect(screen.getByText("All cited source IDs map to returned source cards.")).toBeInTheDocument();
+    expect(screen.queryByText("Provider usage")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Technical details"));
     fireEvent.click(screen.getByRole("button", { name: /Show Claim Audit/i }));
     expect(screen.getAllByText("Use Gemini.").length).toBeGreaterThan(0);
     expect(screen.getByText("[S1] RAG planning")).toBeInTheDocument();
     expect(screen.getByText("100% term overlap")).toBeInTheDocument();
-    expect(screen.getByText("Provider usage")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getAllByText("95%").length).toBeGreaterThan(0);
     expect(screen.getByText("120")).toBeInTheDocument();
@@ -160,7 +161,7 @@ describe("AskScreen", () => {
     expect(onOpenConversation).toHaveBeenCalledWith("conv-1", "msg-1");
   });
 
-  it("renders insufficient evidence diagnostics when no sources are returned", async () => {
+  it("renders insufficient evidence diagnostics with closest source leads", async () => {
     const storage = {
       getRagIndexStatus: vi.fn().mockResolvedValue({
         provider: "Gemini",
@@ -182,9 +183,19 @@ describe("AskScreen", () => {
         generatedAt: "2024-01-01T00:00:02.000Z",
         diagnostics: {
           chunksSearched: 5,
-          sourcesReturned: 0,
+          sourcesReturned: 1,
           hasEnoughEvidence: false,
-          topScores: [],
+          evidenceStatus: "weak",
+          evidenceReason: "The closest source chunks did not contain enough direct evidence to answer confidently.",
+          topScore: 0.52,
+          topScores: [
+            {
+              sourceNumber: 1,
+              score: 0.52,
+              conversationTitle: "Mood notes",
+              chunkId: "chunk-1"
+            }
+          ],
           usageType: "unavailable",
           citationQuality: {
             status: "pass",
@@ -196,21 +207,40 @@ describe("AskScreen", () => {
             claimRows: []
           }
         },
-        sources: []
+        sources: [
+          {
+            id: "S1",
+            sourceNumber: 1,
+            chunkId: "chunk-1",
+            conversationId: "conv-1",
+            conversationTitle: "Mood notes",
+            messageId: "msg-1",
+            role: "user",
+            snippet: "We discussed frustration, but no direct record of anger.",
+            text: "We discussed frustration, but no direct record of anger.",
+            score: 0.52
+          }
+        ]
       })
     } as unknown as AppStorage;
+    const onOpenConversation = vi.fn();
 
-    render(<AskScreen storage={storage} onOpenConversation={vi.fn()} />);
+    render(<AskScreen storage={storage} onOpenConversation={onOpenConversation} />);
 
     fireEvent.change(await screen.findByPlaceholderText(/Ask what your archive says/i), {
       target: { value: "Unknown topic?" }
     });
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 
-    expect(await screen.findByText("Answer Evidence")).toBeInTheDocument();
-    expect(screen.getByText("Insufficient")).toBeInTheDocument();
-    expect(screen.getByText("Usage unavailable")).toBeInTheDocument();
-    expect(screen.getByText("No source chunks were strong enough to cite.")).toBeInTheDocument();
+    expect(await screen.findByText("Evidence Check")).toBeInTheDocument();
+    expect(screen.getByText("I could not answer confidently from the indexed archive.")).toBeInTheDocument();
+    expect(screen.getAllByText("Weak evidence").length).toBeGreaterThan(0);
+    expect(screen.getByText("Closest Source Leads")).toBeInTheDocument();
+    expect(screen.getByText("Mood notes")).toBeInTheDocument();
+    expect(screen.queryByText("Enough")).not.toBeInTheDocument();
+    expect(screen.queryByText("Provider usage")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /mood notes/i }));
+    expect(onOpenConversation).toHaveBeenCalledWith("conv-1", "msg-1");
   });
 
   it("renders citation quality warnings for invalid citations and uncited claims", async () => {
@@ -236,7 +266,9 @@ describe("AskScreen", () => {
         diagnostics: {
           chunksSearched: 1,
           sourcesReturned: 1,
-          hasEnoughEvidence: true,
+          hasEnoughEvidence: false,
+          evidenceStatus: "weak",
+          evidenceReason: "The answer included citations that did not map to returned source cards.",
           topScore: 0.91,
           topScores: [
             {
@@ -300,11 +332,12 @@ describe("AskScreen", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 
-    expect(await screen.findByText("Citation Quality")).toBeInTheDocument();
+    expect(await screen.findByText("Evidence Check")).toBeInTheDocument();
     expect(screen.getByText("fail")).toBeInTheDocument();
     expect(screen.getByText("Invalid citations: [S99]")).toBeInTheDocument();
     expect(screen.getByText("2 of 2 checked claims lack a valid citation.")).toBeInTheDocument();
     expect(screen.getByText("Returned but not cited: [S1]")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Technical details"));
     fireEvent.click(screen.getByRole("button", { name: /Show Claim Audit/i }));
     expect(screen.getByText("Use Gemini for the demo.")).toBeInTheDocument();
     expect(screen.getByText("Manual indexing avoids surprise API calls.")).toBeInTheDocument();

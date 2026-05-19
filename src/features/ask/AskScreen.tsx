@@ -182,11 +182,24 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
                 <StatusPill tone={answer.status === "answered" ? "success" : "warning"}>{answer.status.replace("_", " ")}</StatusPill>
                 <StatusPill>{answer.model}</StatusPill>
               </div>
+              {answer.status === "insufficient_context" ? (
+                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <div>
+                      <p className="font-semibold">I could not answer confidently from the indexed archive.</p>
+                      {answer.diagnostics.evidenceReason ? <p className="mt-1">{answer.diagnostics.evidenceReason}</p> : null}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
               <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-800">{answer.answer}</p>
               <AnswerEvidence answer={answer} />
               {answer.sources.length > 0 ? (
                 <div className="mt-5 space-y-3">
-                  <h3 className="text-sm font-semibold text-slate-950">Sources</h3>
+                  <h3 className="text-sm font-semibold text-slate-950">
+                    {answer.status === "answered" ? "Sources" : "Closest Source Leads"}
+                  </h3>
                   {answer.sources.map((source) => (
                     <SourceCard key={source.id} source={source} onOpenConversation={onOpenConversation} />
                   ))}
@@ -204,71 +217,60 @@ function AnswerEvidence({ answer }: { answer: RagAnswer }) {
   const diagnostics = answer.diagnostics;
   const citationQuality = diagnostics.citationQuality;
   const [showClaimAudit, setShowClaimAudit] = useState(false);
+  const hasCitationIssues = citationQuality.status !== "pass";
+  const hasClaimAudit = citationQuality.claimRows.length > 0;
 
   return (
     <div className="mt-5 rounded-lg border border-line bg-slate-50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-slate-950">Answer Evidence</h3>
+        <h3 className="text-sm font-semibold text-slate-950">Evidence Check</h3>
         <div className="flex flex-wrap gap-2">
-          <StatusPill tone={diagnostics.usageType === "provider" ? "success" : "neutral"}>
-            {diagnostics.usageType === "provider" ? "Provider usage" : diagnostics.usageType === "estimated" ? "Estimated usage" : "Usage unavailable"}
+          <StatusPill tone={diagnostics.evidenceStatus === "supported" ? "success" : diagnostics.evidenceStatus === "weak" ? "warning" : "neutral"}>
+            {formatEvidenceStatus(diagnostics.evidenceStatus)}
           </StatusPill>
         </div>
       </div>
+      {diagnostics.evidenceReason ? <p className="mt-2 text-sm leading-6 text-slate-600">{diagnostics.evidenceReason}</p> : null}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        <EvidenceMetric label="Provider" value={answer.provider} detail={answer.model} />
-        <EvidenceMetric
-          label="Evidence"
-          value={diagnostics.hasEnoughEvidence ? "Enough" : "Insufficient"}
-          tone={diagnostics.hasEnoughEvidence ? "good" : "warn"}
-        />
-        <EvidenceMetric label="Chunks Searched" value={diagnostics.chunksSearched.toLocaleString()} />
-        <EvidenceMetric label="Sources Used" value={diagnostics.sourcesReturned.toLocaleString()} />
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <EvidenceMetric label="Confidence" value={formatEvidenceStatus(diagnostics.evidenceStatus)} tone={diagnostics.evidenceStatus === "supported" ? "good" : "warn"} />
+        <EvidenceMetric label="Source Leads" value={diagnostics.sourcesReturned.toLocaleString()} />
         <EvidenceMetric label="Top Score" value={formatScore(diagnostics.topScore)} />
-        <EvidenceMetric label="Tokens" value={formatTokenUsage(answer.usage)} />
+        <EvidenceMetric label="Citation Status" value={citationQuality.status} tone={citationQuality.status === "pass" ? "good" : citationQuality.status === "warning" ? "warn" : "bad"} />
       </div>
 
-      <div className="mt-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Citation Quality</p>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <EvidenceMetric
-            label="Citation Status"
-            value={citationQuality.status}
-            tone={
-              citationQuality.status === "pass"
-                ? "good"
-                : citationQuality.status === "warning"
-                  ? "warn"
-                  : "bad"
-            }
-          />
+      {hasCitationIssues ? (
+        <div className="mt-2 rounded-md border border-line bg-white px-3 py-2 text-sm leading-6 text-slate-700">
+          <ul className="space-y-1">
+            {citationQuality.invalidCitations.length > 0 ? (
+              <li>Invalid citations: {citationQuality.invalidCitations.join(", ")}</li>
+            ) : null}
+            {citationQuality.uncitedClaimCount > 0 ? (
+              <li>
+                {citationQuality.uncitedClaimCount.toLocaleString()} of{" "}
+                {citationQuality.checkedSentenceCount.toLocaleString()} checked claims lack a valid citation.
+              </li>
+            ) : null}
+            {citationQuality.uncitedSourceNumbers.length > 0 ? (
+              <li>Returned but not cited: {formatSourceNumbers(citationQuality.uncitedSourceNumbers)}</li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+
+      <details className="mt-4 rounded-md border border-line bg-white px-3 py-2 text-sm text-slate-700">
+        <summary className="cursor-pointer font-semibold text-slate-800">Technical details</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <EvidenceMetric label="Provider" value={answer.provider} detail={answer.model} />
+          <EvidenceMetric label="Chunks Searched" value={diagnostics.chunksSearched.toLocaleString()} />
+          <EvidenceMetric label="Usage Source" value={formatUsageType(diagnostics.usageType)} />
+          <EvidenceMetric label="Tokens" value={formatTokenUsage(answer.usage)} />
           <EvidenceMetric label="Valid Citations" value={citationQuality.citedSourceNumbers.length.toLocaleString()} />
           <EvidenceMetric label="Invalid Citations" value={citationQuality.invalidCitations.length.toLocaleString()} />
           <EvidenceMetric label="Uncited Claims" value={citationQuality.uncitedClaimCount.toLocaleString()} />
         </div>
-        <div className="mt-2 rounded-md border border-line bg-white px-3 py-2 text-sm leading-6 text-slate-700">
-          {citationQuality.status === "pass" ? (
-            <p>All cited source IDs map to returned source cards.</p>
-          ) : (
-            <ul className="space-y-1">
-              {citationQuality.invalidCitations.length > 0 ? (
-                <li>Invalid citations: {citationQuality.invalidCitations.join(", ")}</li>
-              ) : null}
-              {citationQuality.uncitedClaimCount > 0 ? (
-                <li>
-                  {citationQuality.uncitedClaimCount.toLocaleString()} of{" "}
-                  {citationQuality.checkedSentenceCount.toLocaleString()} checked claims lack a valid citation.
-                </li>
-              ) : null}
-              {citationQuality.uncitedSourceNumbers.length > 0 ? (
-                <li>Returned but not cited: {formatSourceNumbers(citationQuality.uncitedSourceNumbers)}</li>
-              ) : null}
-            </ul>
-          )}
-        </div>
-        {citationQuality.claimRows.length > 0 ? (
-          <div className="mt-3">
+        {hasClaimAudit ? (
+          <div className="mt-4">
             <button
               type="button"
               onClick={() => setShowClaimAudit((current) => !current)}
@@ -288,27 +290,7 @@ function AnswerEvidence({ answer }: { answer: RagAnswer }) {
             ) : null}
           </div>
         ) : null}
-      </div>
-
-      {diagnostics.topScores.length > 0 ? (
-        <div className="mt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Top Retrieval Scores</p>
-          <div className="mt-2 space-y-2">
-            {diagnostics.topScores.slice(0, 4).map((score) => (
-              <div
-                key={`${score.sourceNumber}-${score.chunkId}`}
-                className="grid gap-2 rounded-md border border-line bg-white px-3 py-2 text-sm md:grid-cols-[56px_90px_1fr]"
-              >
-                <span className="font-semibold text-slate-950">[S{score.sourceNumber}]</span>
-                <span className="text-slate-600">{formatScore(score.score)}</span>
-                <span className="min-w-0 truncate text-slate-700">{score.conversationTitle}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <p className="mt-4 text-sm text-slate-600">No source chunks were strong enough to cite.</p>
-      )}
+      </details>
     </div>
   );
 }
@@ -423,6 +405,14 @@ function formatScore(score?: number): string {
   }
 
   return `${Math.round(score * 100)}%`;
+}
+
+function formatEvidenceStatus(status: RagAnswer["diagnostics"]["evidenceStatus"]): string {
+  return status === "supported" ? "Supported" : status === "weak" ? "Weak evidence" : "No evidence";
+}
+
+function formatUsageType(usageType: RagAnswer["diagnostics"]["usageType"]): string {
+  return usageType === "provider" ? "Provider" : usageType === "estimated" ? "Estimated" : "Unavailable";
 }
 
 function formatTokenUsage(usage?: RagAnswer["usage"]): string {
