@@ -92,7 +92,25 @@ describe("AskScreen", () => {
             invalidCitations: [],
             uncitedSourceNumbers: [],
             uncitedClaimCount: 0,
-            checkedSentenceCount: 1
+            checkedSentenceCount: 1,
+            claimRows: [
+              {
+                id: "claim-1",
+                claimText: "Use Gemini.",
+                status: "cited",
+                citedSourceNumbers: [1],
+                validSourceNumbers: [1],
+                invalidCitations: [],
+                sourceSnippets: [
+                  {
+                    sourceNumber: 1,
+                    conversationTitle: "RAG planning",
+                    snippet: "Use Gemini.",
+                    overlapScore: 1
+                  }
+                ]
+              }
+            ]
           }
         },
         sources: [
@@ -129,6 +147,10 @@ describe("AskScreen", () => {
     expect(screen.getByText("Citation Quality")).toBeInTheDocument();
     expect(screen.getByText("pass")).toBeInTheDocument();
     expect(screen.getByText("All cited source IDs map to returned source cards.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Show Claim Audit/i }));
+    expect(screen.getAllByText("Use Gemini.").length).toBeGreaterThan(0);
+    expect(screen.getByText("[S1] RAG planning")).toBeInTheDocument();
+    expect(screen.getByText("100% term overlap")).toBeInTheDocument();
     expect(screen.getByText("Provider usage")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getAllByText("95%").length).toBeGreaterThan(0);
@@ -170,7 +192,8 @@ describe("AskScreen", () => {
             invalidCitations: [],
             uncitedSourceNumbers: [],
             uncitedClaimCount: 0,
-            checkedSentenceCount: 0
+            checkedSentenceCount: 0,
+            claimRows: []
           }
         },
         sources: []
@@ -230,7 +253,27 @@ describe("AskScreen", () => {
             invalidCitations: ["[S99]"],
             uncitedSourceNumbers: [1],
             uncitedClaimCount: 2,
-            checkedSentenceCount: 2
+            checkedSentenceCount: 2,
+            claimRows: [
+              {
+                id: "claim-1",
+                claimText: "Use Gemini for the demo.",
+                status: "invalid",
+                citedSourceNumbers: [99],
+                validSourceNumbers: [],
+                invalidCitations: ["[S99]"],
+                sourceSnippets: []
+              },
+              {
+                id: "claim-2",
+                claimText: "Manual indexing avoids surprise API calls.",
+                status: "uncited",
+                citedSourceNumbers: [],
+                validSourceNumbers: [],
+                invalidCitations: [],
+                sourceSnippets: []
+              }
+            ]
           }
         },
         sources: [
@@ -262,5 +305,10 @@ describe("AskScreen", () => {
     expect(screen.getByText("Invalid citations: [S99]")).toBeInTheDocument();
     expect(screen.getByText("2 of 2 checked claims lack a valid citation.")).toBeInTheDocument();
     expect(screen.getByText("Returned but not cited: [S1]")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Show Claim Audit/i }));
+    expect(screen.getByText("Use Gemini for the demo.")).toBeInTheDocument();
+    expect(screen.getByText("Manual indexing avoids surprise API calls.")).toBeInTheDocument();
+    expect(screen.getByText("Invalid [S99]")).toBeInTheDocument();
+    expect(screen.getByText("No valid citation")).toBeInTheDocument();
   });
 });

@@ -203,6 +203,7 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
 function AnswerEvidence({ answer }: { answer: RagAnswer }) {
   const diagnostics = answer.diagnostics;
   const citationQuality = diagnostics.citationQuality;
+  const [showClaimAudit, setShowClaimAudit] = useState(false);
 
   return (
     <div className="mt-5 rounded-lg border border-line bg-slate-50 p-4">
@@ -266,6 +267,27 @@ function AnswerEvidence({ answer }: { answer: RagAnswer }) {
             </ul>
           )}
         </div>
+        {citationQuality.claimRows.length > 0 ? (
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={() => setShowClaimAudit((current) => !current)}
+              className="inline-flex items-center gap-2 rounded-md border border-line bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              {showClaimAudit ? "Hide Claim Audit" : "Show Claim Audit"}
+              <span className="text-xs font-medium text-slate-500">
+                {citationQuality.claimRows.length.toLocaleString()} claims
+              </span>
+            </button>
+            {showClaimAudit ? (
+              <div className="mt-3 space-y-3">
+                {citationQuality.claimRows.map((claim) => (
+                  <ClaimAuditRow key={claim.id} claim={claim} />
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {diagnostics.topScores.length > 0 ? (
@@ -287,6 +309,46 @@ function AnswerEvidence({ answer }: { answer: RagAnswer }) {
       ) : (
         <p className="mt-4 text-sm text-slate-600">No source chunks were strong enough to cite.</p>
       )}
+    </div>
+  );
+}
+
+function ClaimAuditRow({ claim }: { claim: RagAnswer["diagnostics"]["citationQuality"]["claimRows"][number] }) {
+  return (
+    <div className="rounded-lg border border-line bg-white p-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-3xl text-sm leading-6 text-slate-800">{claim.claimText}</p>
+        <StatusPill tone={claim.status === "cited" ? "success" : claim.status === "invalid" ? "danger" : "warning"}>
+          {claim.status}
+        </StatusPill>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {claim.validSourceNumbers.length > 0 ? (
+          <span className="text-xs font-medium text-slate-600">Cited {formatSourceNumbers(claim.validSourceNumbers)}</span>
+        ) : null}
+        {claim.invalidCitations.length > 0 ? (
+          <span className="text-xs font-medium text-red-700">Invalid {claim.invalidCitations.join(", ")}</span>
+        ) : null}
+        {claim.status === "uncited" ? <span className="text-xs font-medium text-amber-700">No valid citation</span> : null}
+      </div>
+      {claim.sourceSnippets.length > 0 ? (
+        <div className="mt-3 space-y-2">
+          {claim.sourceSnippets.map((source) => (
+            <div
+              key={`${claim.id}-${source.sourceNumber}`}
+              className="rounded-md border border-line bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-700"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900">
+                  [S{source.sourceNumber}] {source.conversationTitle}
+                </span>
+                <span className="text-xs text-slate-500">{Math.round(source.overlapScore * 100)}% term overlap</span>
+              </div>
+              <p className="mt-1">{source.snippet}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

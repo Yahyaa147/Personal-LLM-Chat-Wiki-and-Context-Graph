@@ -200,6 +200,21 @@ export type RagSource = {
 
 export type SemanticSearchResult = RagSource;
 
+export type CitationClaimRow = {
+  id: string;
+  claimText: string;
+  status: "cited" | "uncited" | "invalid";
+  citedSourceNumbers: number[];
+  validSourceNumbers: number[];
+  invalidCitations: string[];
+  sourceSnippets: {
+    sourceNumber: number;
+    conversationTitle: string;
+    snippet: string;
+    overlapScore: number;
+  }[];
+};
+
 export type CitationQuality = {
   status: "pass" | "warning" | "fail";
   citedSourceNumbers: number[];
@@ -207,6 +222,7 @@ export type CitationQuality = {
   uncitedSourceNumbers: number[];
   uncitedClaimCount: number;
   checkedSentenceCount: number;
+  claimRows: CitationClaimRow[];
 };
 
 export type RagAnswerDiagnostics = {

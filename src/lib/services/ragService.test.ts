@@ -68,30 +68,102 @@ describe("RagService utilities", () => {
   });
 
   it("passes when citations map to returned sources", () => {
-    expect(checkCitationQuality("Use Gemini for demo-safe RAG. [S1]", [sourceFixture(1)], "answered")).toMatchObject({
+    const quality = checkCitationQuality("Use Gemini for demo-safe RAG. [S1]", [sourceFixture(1)], "answered");
+
+    expect(quality).toMatchObject({
       status: "pass",
       citedSourceNumbers: [1],
       invalidCitations: [],
       uncitedClaimCount: 0
     });
+    expect(quality.claimRows).toEqual([
+      expect.objectContaining({
+        claimText: "Use Gemini for demo-safe RAG.",
+        status: "cited",
+        citedSourceNumbers: [1],
+        validSourceNumbers: [1],
+        invalidCitations: [],
+        sourceSnippets: [
+          expect.objectContaining({
+            sourceNumber: 1,
+            conversationTitle: "Source 1",
+            snippet: "Use Gemini."
+          })
+        ]
+      })
+    ]);
+    expect(quality.claimRows[0]?.sourceSnippets[0]?.overlapScore).toBeGreaterThan(0);
   });
 
   it("fails when an answer cites a source that was not returned", () => {
-    expect(checkCitationQuality("Use Gemini for demo-safe RAG. [S99]", [sourceFixture(1)], "answered")).toMatchObject({
+    const quality = checkCitationQuality("Use Gemini for demo-safe RAG. [S99]", [sourceFixture(1)], "answered");
+
+    expect(quality).toMatchObject({
       status: "fail",
       citedSourceNumbers: [],
       invalidCitations: ["[S99]"],
       uncitedClaimCount: 1
     });
+    expect(quality.claimRows).toEqual([
+      expect.objectContaining({
+        status: "invalid",
+        citedSourceNumbers: [99],
+        validSourceNumbers: [],
+        invalidCitations: ["[S99]"],
+        sourceSnippets: []
+      })
+    ]);
+  });
+
+  it("does not count a claim with both valid and invalid citations as uncited", () => {
+    const quality = checkCitationQuality("Use Gemini for demo-safe RAG. [S1] [S99]", [sourceFixture(1)], "answered");
+
+    expect(quality).toMatchObject({
+      status: "fail",
+      citedSourceNumbers: [1],
+      invalidCitations: ["[S99]"],
+      uncitedClaimCount: 0
+    });
+    expect(quality.claimRows[0]).toMatchObject({
+      status: "invalid",
+      citedSourceNumbers: [1, 99],
+      validSourceNumbers: [1],
+      invalidCitations: ["[S99]"]
+    });
+  });
+
+  it("keeps aggregate citation mechanics for short cited answers", () => {
+    const quality = checkCitationQuality("Yes. [S1]", [sourceFixture(1)], "answered");
+
+    expect(quality).toMatchObject({
+      status: "pass",
+      citedSourceNumbers: [1],
+      invalidCitations: [],
+      uncitedSourceNumbers: [],
+      uncitedClaimCount: 0,
+      checkedSentenceCount: 0,
+      claimRows: []
+    });
   });
 
   it("fails when returned sources exist but the answer has no citations", () => {
-    expect(checkCitationQuality("Use Gemini for demo-safe RAG.", [sourceFixture(1)], "answered")).toMatchObject({
+    const quality = checkCitationQuality("Use Gemini for demo-safe RAG.", [sourceFixture(1)], "answered");
+
+    expect(quality).toMatchObject({
       status: "fail",
       citedSourceNumbers: [],
       uncitedSourceNumbers: [1],
       uncitedClaimCount: 1
     });
+    expect(quality.claimRows).toEqual([
+      expect.objectContaining({
+        status: "uncited",
+        claimText: "Use Gemini for demo-safe RAG.",
+        citedSourceNumbers: [],
+        validSourceNumbers: [],
+        sourceSnippets: []
+      })
+    ]);
   });
 
   it("warns when one answer claim has no citation", () => {
@@ -106,6 +178,29 @@ describe("RagService utilities", () => {
       citedSourceNumbers: [1],
       uncitedClaimCount: 1,
       checkedSentenceCount: 2
+    });
+  });
+
+  it("builds cited, uncited, and invalid claim rows for mixed answers", () => {
+    const quality = checkCitationQuality(
+      "Use Gemini for demo-safe RAG. [S1] Manual indexing avoids surprise API calls. Unknown source was used. [S99]",
+      [sourceFixture(1), sourceFixture(2)],
+      "answered"
+    );
+
+    expect(quality.status).toBe("fail");
+    expect(quality.claimRows.map((claim) => claim.status)).toEqual(["cited", "uncited", "invalid"]);
+    expect(quality.claimRows[0]).toMatchObject({
+      claimText: "Use Gemini for demo-safe RAG.",
+      validSourceNumbers: [1]
+    });
+    expect(quality.claimRows[1]).toMatchObject({
+      claimText: "Manual indexing avoids surprise API calls.",
+      validSourceNumbers: []
+    });
+    expect(quality.claimRows[2]).toMatchObject({
+      claimText: "Unknown source was used.",
+      invalidCitations: ["[S99]"]
     });
   });
 
@@ -126,7 +221,8 @@ describe("RagService utilities", () => {
       invalidCitations: [],
       uncitedSourceNumbers: [],
       uncitedClaimCount: 0,
-      checkedSentenceCount: 0
+      checkedSentenceCount: 0,
+      claimRows: []
     });
   });
 });

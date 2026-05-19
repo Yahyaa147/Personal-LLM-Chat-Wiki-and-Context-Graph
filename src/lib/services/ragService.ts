@@ -2,6 +2,7 @@ import { createPreview } from "../parsers/claudeParser";
 import type { ContextGraphRepository, RagEmbeddedChunk } from "../db/types";
 import { loadAppSettings } from "../settings";
 import type {
+  CitationClaimRow,
   ChunkEmbeddingRecord,
   CitationQuality,
   RagAnswer,
@@ -240,7 +241,8 @@ function emptyCitationQuality(): CitationQuality {
     invalidCitations: [],
     uncitedSourceNumbers: [],
     uncitedClaimCount: 0,
-    checkedSentenceCount: 0
+    checkedSentenceCount: 0,
+    claimRows: []
   };
 }
 
@@ -254,9 +256,9 @@ export function checkCitationQuality(
   }
 
   const availableSourceNumbers = new Set(sources.map((source) => source.sourceNumber));
+  const sourcesByNumber = new Map(sources.map((source) => [source.sourceNumber, source]));
   const citedSourceNumbers = new Set<number>();
   const invalidCitations = new Set<string>();
-
   for (const match of answer.matchAll(/\[S(\d+)\]/gi)) {
     const sourceNumber = Number(match[1]);
     if (availableSourceNumbers.has(sourceNumber)) {
@@ -266,11 +268,16 @@ export function checkCitationQuality(
     }
   }
 
+  const sentences = splitAnswerSentences(answer).filter(isSubstantiveSentence);
+  const claimRows = sentences.map((sentence, index) => {
+    const row = buildClaimRow(sentence, index, availableSourceNumbers, sourcesByNumber);
+    return row;
+  });
+
   const uncitedSourceNumbers = sources
     .map((source) => source.sourceNumber)
     .filter((sourceNumber) => !citedSourceNumbers.has(sourceNumber));
-  const sentences = splitAnswerSentences(answer).filter(isSubstantiveSentence);
-  const uncitedClaimCount = sentences.filter((sentence) => !hasValidCitation(sentence, availableSourceNumbers)).length;
+  const uncitedClaimCount = claimRows.filter((claim) => claim.validSourceNumbers.length === 0).length;
 
   let citationStatus: CitationQuality["status"] = "pass";
   if (invalidCitations.size > 0 || citedSourceNumbers.size === 0) {
@@ -285,7 +292,57 @@ export function checkCitationQuality(
     invalidCitations: [...invalidCitations],
     uncitedSourceNumbers,
     uncitedClaimCount,
-    checkedSentenceCount: sentences.length
+    checkedSentenceCount: claimRows.length,
+    claimRows
+  };
+}
+
+function buildClaimRow(
+  sentence: string,
+  index: number,
+  availableSourceNumbers: Set<number>,
+  sourcesByNumber: Map<number, RagSource>
+): CitationClaimRow {
+  const claimText = normalizeClaimText(sentence);
+  const citedSourceNumbers: number[] = [];
+  const validSourceNumbers: number[] = [];
+  const invalidCitations: string[] = [];
+
+  for (const match of sentence.matchAll(/\[S(\d+)\]/gi)) {
+    const sourceNumber = Number(match[1]);
+    citedSourceNumbers.push(sourceNumber);
+    if (availableSourceNumbers.has(sourceNumber)) {
+      validSourceNumbers.push(sourceNumber);
+    } else {
+      invalidCitations.push(match[0]);
+    }
+  }
+
+  const status: CitationClaimRow["status"] =
+    invalidCitations.length > 0 ? "invalid" : validSourceNumbers.length > 0 ? "cited" : "uncited";
+
+  return {
+    id: `claim-${index + 1}`,
+    claimText,
+    status,
+    citedSourceNumbers: uniqueSortedNumbers(citedSourceNumbers),
+    validSourceNumbers: uniqueSortedNumbers(validSourceNumbers),
+    invalidCitations: [...new Set(invalidCitations)],
+    sourceSnippets: uniqueSortedNumbers(validSourceNumbers)
+      .map((sourceNumber) => {
+        const source = sourcesByNumber.get(sourceNumber);
+        if (!source) {
+          return undefined;
+        }
+
+        return {
+          sourceNumber,
+          conversationTitle: source.conversationTitle,
+          snippet: source.snippet,
+          overlapScore: lexicalOverlapScore(claimText, source.text)
+        };
+      })
+      .filter((snippet): snippet is CitationClaimRow["sourceSnippets"][number] => Boolean(snippet))
   };
 }
 
@@ -301,14 +358,59 @@ function isSubstantiveSentence(sentence: string): boolean {
   return /[a-z]/i.test(withoutCitations) && wordCount >= 4;
 }
 
-function hasValidCitation(sentence: string, availableSourceNumbers: Set<number>): boolean {
-  for (const match of sentence.matchAll(/\[S(\d+)\]/gi)) {
-    if (availableSourceNumbers.has(Number(match[1]))) {
-      return true;
-    }
+function normalizeClaimText(sentence: string): string {
+  return sentence.replace(/\[S\d+\]/gi, "").replace(/\s+/g, " ").trim();
+}
+
+function uniqueSortedNumbers(values: number[]): number[] {
+  return [...new Set(values)].sort((left, right) => left - right);
+}
+
+function lexicalOverlapScore(claimText: string, sourceText: string): number {
+  const claimTerms = normalizedTerms(claimText);
+  const sourceTerms = normalizedTerms(sourceText);
+  if (claimTerms.size === 0) {
+    return 0;
   }
 
-  return false;
+  const overlapCount = [...claimTerms].filter((term) => sourceTerms.has(term)).length;
+  return overlapCount / claimTerms.size;
+}
+
+function normalizedTerms(text: string): Set<string> {
+  const stopWords = new Set([
+    "about",
+    "after",
+    "also",
+    "and",
+    "are",
+    "because",
+    "been",
+    "but",
+    "can",
+    "for",
+    "from",
+    "has",
+    "have",
+    "into",
+    "not",
+    "that",
+    "the",
+    "their",
+    "this",
+    "use",
+    "was",
+    "with",
+    "you",
+    "your"
+  ]);
+
+  return new Set(
+    text
+      .toLowerCase()
+      .match(/[a-z0-9]+/g)
+      ?.filter((term) => term.length > 2 && !stopWords.has(term)) ?? []
+  );
 }
 
 function estimateUsage(prompt: string, answer: string): RagAnswer["usage"] {
