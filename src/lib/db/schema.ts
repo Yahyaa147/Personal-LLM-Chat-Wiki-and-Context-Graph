@@ -15,6 +15,17 @@ export async function initializeSqliteSchema(db: DatabaseLike): Promise<void> {
   await execute(
     db,
     `
+    CREATE TABLE IF NOT EXISTS app_metadata (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `
+  );
+
+  await execute(
+    db,
+    `
     CREATE TABLE IF NOT EXISTS source_imports (
       id TEXT PRIMARY KEY,
       source TEXT NOT NULL,
@@ -84,6 +95,21 @@ export async function initializeSqliteSchema(db: DatabaseLike): Promise<void> {
       created_at TEXT NOT NULL,
       FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
       FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE SET NULL
+    )
+  `
+  );
+
+  await execute(
+    db,
+    `
+    CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+      chunk_id UNINDEXED,
+      conversation_id UNINDEXED,
+      message_id UNINDEXED,
+      conversation_title,
+      role,
+      text,
+      tokenize = 'unicode61'
     )
   `
   );
@@ -235,6 +261,7 @@ export async function initializeSqliteSchema(db: DatabaseLike): Promise<void> {
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_edges_from ON graph_edges(from_node_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_edges_to ON graph_edges(to_node_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_label_cache_lookup ON graph_label_cache(fingerprint, provider, model)");
+  await rebuildChunkFtsIndex(db);
 }
 
 async function execute(db: DatabaseLike, query: string, bindValues?: unknown[]): Promise<void> {
@@ -288,4 +315,24 @@ async function renameTableIfExists(db: DatabaseLike, currentName: string, nextNa
   }
 
   await execute(db, `ALTER TABLE ${currentName} RENAME TO ${nextName}`);
+}
+
+async function rebuildChunkFtsIndex(db: DatabaseLike): Promise<void> {
+  await execute(db, "DELETE FROM chunks_fts");
+  await execute(
+    db,
+    `
+    INSERT INTO chunks_fts (chunk_id, conversation_id, message_id, conversation_title, role, text)
+    SELECT
+      ch.id,
+      ch.conversation_id,
+      COALESCE(ch.message_id, ''),
+      COALESCE(c.title, 'Untitled conversation'),
+      COALESCE(m.role, 'unknown'),
+      ch.text
+    FROM chunks ch
+    JOIN conversations c ON c.id = ch.conversation_id
+    LEFT JOIN messages m ON m.id = ch.message_id
+  `
+  );
 }

@@ -127,6 +127,21 @@ export function SettingsScreen({
     }
   }
 
+  async function updateRerankMode(ragRerankMode: AppSettings["ragRerankMode"]) {
+    setAiError(undefined);
+    setAiStatus(undefined);
+
+    try {
+      await onAiSettingsChange({
+        theme: settings.theme,
+        ragAnswerModel: settings.ragAnswerModel,
+        ragRerankMode
+      });
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : "Could not save the rerank mode.");
+    }
+  }
+
   async function testConnection() {
     setIsTestingAi(true);
     setAiError(undefined);
@@ -287,6 +302,36 @@ export function SettingsScreen({
                         )}
                       >
                         {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-slate-950">Reranker</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {[
+                    { value: "local", label: "Local reranker", detail: "Cheaper, faster, no extra Gemini call." },
+                    { value: "gemini", label: "Gemini reranker", detail: "Better judgment, sends candidate chunks to Gemini." }
+                  ].map((option) => {
+                    const isSelected = settings.ragRerankMode === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => void updateRerankMode(option.value as AppSettings["ragRerankMode"])}
+                        className={clsx(
+                          "rounded-lg border px-3 py-2 text-left text-sm transition",
+                          isSelected
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-line bg-white text-slate-700 hover:bg-slate-50"
+                        )}
+                      >
+                        <span className="block font-semibold">{option.label}</span>
+                        <span className={clsx("mt-1 block text-xs", isSelected ? "text-slate-200" : "text-slate-500")}>
+                          {option.detail}
+                        </span>
                       </button>
                     );
                   })}

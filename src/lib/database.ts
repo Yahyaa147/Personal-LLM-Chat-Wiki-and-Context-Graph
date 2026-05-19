@@ -3,6 +3,7 @@ import { MemoryContextGraphRepository } from "./db/memoryRepository";
 import { SqliteContextGraphRepository } from "./db/sqliteRepository";
 import type { DatabaseLike, TransactionStatementInput } from "./db/types";
 import { AppService, type AppStorage } from "./services/appService";
+import { RechunkMigrationService } from "./services/rechunkMigrationService";
 
 export type { AppStorage };
 
@@ -12,6 +13,7 @@ export async function createAppStorage(): Promise<AppStorage> {
     : new MemoryContextGraphRepository("context-graph-browser-store-v2");
 
   await repository.initialize();
+  await new RechunkMigrationService(repository).migrateIfNeeded();
   return new AppService(repository);
 }
 

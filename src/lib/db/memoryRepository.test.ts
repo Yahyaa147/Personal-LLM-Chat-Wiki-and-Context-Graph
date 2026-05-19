@@ -245,6 +245,18 @@ describe("MemoryContextGraphRepository import summaries", () => {
     ]);
   });
 
+  it("returns lexical chunk hits for hybrid RAG search", async () => {
+    const repository = await buildRepositoryFixture();
+
+    const results = await repository.searchChunksByKeyword("beta chunk", 10);
+
+    expect(results[0]).toMatchObject({
+      id: "chunk_beta_1",
+      conversationTitle: "Beta one",
+      role: "user"
+    });
+  });
+
   it("removes embeddings when deleting their conversation", async () => {
     const repository = await buildRepositoryFixture();
     await repository.saveChunkEmbeddings([

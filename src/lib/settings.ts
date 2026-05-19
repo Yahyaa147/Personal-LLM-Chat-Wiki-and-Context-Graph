@@ -1,11 +1,12 @@
 import { isTauriRuntime } from "./environment";
-import type { RagAnswerModel } from "./types";
+import type { RagAnswerModel, RagRerankMode } from "./types";
 
 export type ThemePreference = "system" | "light" | "dark";
 
 export type AppSettings = {
   theme: ThemePreference;
   ragAnswerModel: RagAnswerModel;
+  ragRerankMode: RagRerankMode;
   hasGeminiApiKey: boolean;
 };
 
@@ -19,6 +20,7 @@ export type LocalDataInfo = {
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: "system",
   ragAnswerModel: "gemini-3.1-flash-lite",
+  ragRerankMode: "local",
   hasGeminiApiKey: false
 };
 
@@ -43,7 +45,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
   }
 }
 
-export type SaveAppSettingsInput = Partial<Pick<AppSettings, "theme" | "ragAnswerModel">> & {
+export type SaveAppSettingsInput = Partial<Pick<AppSettings, "theme" | "ragAnswerModel" | "ragRerankMode">> & {
   geminiApiKey?: string;
   clearGeminiApiKey?: boolean;
 };
@@ -139,11 +141,13 @@ function normalizeSettings(value: unknown): AppSettings {
 
   const theme = (value as { theme?: unknown }).theme;
   const ragAnswerModel = (value as { ragAnswerModel?: unknown }).ragAnswerModel;
+  const ragRerankMode = (value as { ragRerankMode?: unknown }).ragRerankMode;
   const hasGeminiApiKey = (value as { hasGeminiApiKey?: unknown }).hasGeminiApiKey;
 
   return {
     theme: theme === "light" || theme === "dark" || theme === "system" ? theme : DEFAULT_APP_SETTINGS.theme,
     ragAnswerModel: normalizeRagAnswerModel(ragAnswerModel),
+    ragRerankMode: normalizeRagRerankMode(ragRerankMode),
     hasGeminiApiKey: typeof hasGeminiApiKey === "boolean" ? hasGeminiApiKey : DEFAULT_APP_SETTINGS.hasGeminiApiKey
   };
 }
@@ -158,4 +162,8 @@ function normalizeRagAnswerModel(value: unknown): RagAnswerModel {
   }
 
   return DEFAULT_APP_SETTINGS.ragAnswerModel;
+}
+
+function normalizeRagRerankMode(value: unknown): RagRerankMode {
+  return value === "gemini" ? "gemini" : DEFAULT_APP_SETTINGS.ragRerankMode;
 }

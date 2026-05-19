@@ -20,6 +20,8 @@ import type {
   ProcessingJobInput,
   RagChunkForEmbedding,
   RagEmbeddedChunk,
+  RagKeywordChunkHit,
+  RechunkConversation,
   SourceImportRecord,
   SourceImportStats,
   SourceImportStatus
@@ -35,6 +37,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
   private chunkEmbeddings: ChunkEmbeddingRecord[] = [];
   private graphLabels: ConversationGraphLabel[] = [];
   private processingJobs: ProcessingJobInput[] = [];
+  private metadata: Record<string, string> = {};
 
   constructor(private readonly storageKey?: string) {}
 
@@ -57,6 +60,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
         chunkEmbeddings?: ChunkEmbeddingRecord[];
         graphLabels?: ConversationGraphLabel[];
         processingJobs?: ProcessingJobInput[];
+        metadata?: Record<string, string>;
       };
       this.sourceImports = parsed.sourceImports ?? [];
       this.conversations = parsed.conversations ?? [];
@@ -65,6 +69,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       this.chunkEmbeddings = parsed.chunkEmbeddings ?? [];
       this.graphLabels = parsed.graphLabels ?? [];
       this.processingJobs = parsed.processingJobs ?? [];
+      this.metadata = parsed.metadata ?? {};
     } catch {
       this.sourceImports = [];
       this.conversations = [];
@@ -73,6 +78,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       this.chunkEmbeddings = [];
       this.graphLabels = [];
       this.processingJobs = [];
+      this.metadata = {};
     }
   }
 
@@ -84,7 +90,8 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       chunks: [...this.chunks],
       chunkEmbeddings: [...this.chunkEmbeddings],
       graphLabels: [...this.graphLabels],
-      processingJobs: [...this.processingJobs]
+      processingJobs: [...this.processingJobs],
+      metadata: { ...this.metadata }
     };
 
     try {
@@ -97,6 +104,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       this.chunkEmbeddings = snapshot.chunkEmbeddings;
       this.graphLabels = snapshot.graphLabels;
       this.processingJobs = snapshot.processingJobs;
+      this.metadata = snapshot.metadata;
       this.persist();
       throw error;
     }
@@ -505,7 +513,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       embeddedChunks,
       missingChunks: indexedChunks.length - embeddedChunks - staleChunks,
       staleChunks,
-      ready: hasApiKey && indexedChunks.length > 0 && embeddedChunks > 0 && staleChunks === 0,
+      ready: hasApiKey && indexedChunks.length > 0 && indexedChunks.length - embeddedChunks - staleChunks === 0 && staleChunks === 0,
       lastEmbeddedAt
     };
   }
@@ -580,6 +588,82 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
           }
         ];
       });
+  }
+
+  async searchChunksByKeyword(query: string, limit: number): Promise<RagKeywordChunkHit[]> {
+    const terms = normalizedTerms(query);
+    if (terms.length === 0) {
+      return [];
+    }
+
+    const importedConversationIds = new Set(this.importedConversations().map((conversation) => conversation.id));
+    return this.chunks
+      .filter((chunk) => importedConversationIds.has(chunk.conversationId))
+      .flatMap((chunk) => {
+        const conversation = this.conversations.find((item) => item.id === chunk.conversationId);
+        const message = chunk.messageId ? this.messages.find((item) => item.id === chunk.messageId) : undefined;
+        if (!conversation) {
+          return [];
+        }
+
+        const haystack = `${conversation.title} ${chunk.text}`.toLowerCase();
+        const matchedTerms = terms.filter((term) => haystack.includes(term));
+        if (matchedTerms.length === 0) {
+          return [];
+        }
+
+        return [
+          {
+            id: chunk.id,
+            conversationId: chunk.conversationId,
+            messageId: chunk.messageId,
+            text: chunk.text,
+            tokenCount: chunk.tokenCount,
+            contentHash: chunk.contentHash,
+            conversationTitle: conversation.title,
+            role: toMessageRole(message?.role ?? "unknown"),
+            date: message?.createdAt ?? conversation.updatedAt ?? conversation.createdAt,
+            keywordRank: 1 / matchedTerms.length
+          }
+        ];
+      })
+      .sort((left, right) => left.keywordRank - right.keywordRank || sortDate(right.date) - sortDate(left.date))
+      .slice(0, limit);
+  }
+
+  async getChunkerVersion(): Promise<string | undefined> {
+    return this.metadata.chunker_version;
+  }
+
+  async listConversationsForRechunk(): Promise<RechunkConversation[]> {
+    return this.importedConversations()
+      .slice()
+      .sort((left, right) => sortDate(left.importedAt) - sortDate(right.importedAt) || left.id.localeCompare(right.id))
+      .map((conversation) => ({
+        id: conversation.id,
+        title: conversation.title,
+        importedAt: conversation.importedAt,
+        messages: this.messages
+          .filter((message) => message.conversationId === conversation.id)
+          .sort((left, right) => left.orderIndex - right.orderIndex || left.id.localeCompare(right.id))
+          .map((message) => ({
+            id: message.id,
+            role: toMessageRole(message.role),
+            content: message.content,
+            orderIndex: message.orderIndex
+          }))
+      }));
+  }
+
+  async replaceAllChunks(records: ChunkRecordInput[], chunkerVersion: string): Promise<void> {
+    await this.runInTransaction(async () => {
+      this.processingJobs = this.processingJobs.filter((job) => job.targetType !== "chunk");
+      this.graphLabels = [];
+      this.chunkEmbeddings = [];
+      this.chunks = [...records];
+      this.metadata.chunker_version = chunkerVersion;
+      this.persist();
+    });
   }
 
   async getConversationGraphLabels(
@@ -711,7 +795,8 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
         chunks: this.chunks,
         chunkEmbeddings: this.chunkEmbeddings,
         graphLabels: this.graphLabels,
-        processingJobs: this.processingJobs
+        processingJobs: this.processingJobs,
+        metadata: this.metadata
       })
     );
   }
@@ -754,6 +839,17 @@ function makeMatchedSnippet(content: string, query: string): string {
   const suffix = end < normalizedContent.length ? "..." : "";
 
   return `${prefix}${normalizedContent.slice(start, end)}${suffix}`;
+}
+
+function normalizedTerms(query: string): string[] {
+  return [
+    ...new Set(
+      query
+        .toLowerCase()
+        .match(/[\p{L}\p{N}_]+/gu)
+        ?.filter((term) => term.length > 1) ?? []
+    )
+  ];
 }
 
 function countBy<T>(items: T[], getKey: (item: T) => string): Map<string, number> {

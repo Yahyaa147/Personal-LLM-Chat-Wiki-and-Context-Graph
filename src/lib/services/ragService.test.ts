@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryContextGraphRepository } from "../db/memoryRepository";
 import type { RagAiProvider, RagGenerateResult } from "./ragProvider";
 import { RagService, buildGroundedPrompt, checkCitationQuality, cosineSimilarity, rankChunks } from "./ragService";
@@ -57,7 +57,12 @@ describe("RagService utilities", () => {
         role: "assistant",
         snippet: "Use Gemini.",
         text: "Use Gemini for demo-safe RAG.",
-        score: 0.9
+        score: 0.9,
+        vectorScore: 0.9,
+        keywordScore: 0,
+        rerankScore: 0.9,
+        exactMatch: false,
+        titleMatch: false
       }
     ]);
 
@@ -228,6 +233,10 @@ describe("RagService utilities", () => {
 });
 
 describe("RagService", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it("builds an index and answers with cited sources", async () => {
     const repository = await buildRepository();
     const provider = new TestProvider();
@@ -259,15 +268,17 @@ describe("RagService", () => {
       evidenceStatus: "supported",
       usageType: "provider"
     });
-    expect(answer.diagnostics.topScore).toBeCloseTo(0.97, 2);
+    expect(answer.diagnostics.topScore).toBeCloseTo(0.64, 2);
     expect(answer.diagnostics.topScores).toEqual([
       expect.objectContaining({
         sourceNumber: 1,
         conversationTitle: "RAG plan",
-        chunkId: "chunk-1"
+        chunkId: "chunk-1",
+        keywordScore: 1
       })
     ]);
-    expect(answer.diagnostics.topScores[0]?.score).toBeCloseTo(0.97, 2);
+    expect(answer.diagnostics.topScores[0]?.score).toBeCloseTo(0.64, 2);
+    expect(answer.diagnostics.topScores[0]?.vectorScore).toBeCloseTo(0.97, 2);
     expect(answer.sources[0]).toMatchObject({
       conversationTitle: "RAG plan",
       chunkId: "chunk-1"
@@ -298,7 +309,7 @@ describe("RagService", () => {
     const service = new RagService(repository, new RefusalProvider());
 
     await service.buildIndex();
-    const answer = await service.askArchive("When did I get angry?");
+    const answer = await service.askArchive("What provider should use Gemini?");
 
     expect(answer.status).toBe("insufficient_context");
     expect(answer.sources).toHaveLength(1);
@@ -349,6 +360,60 @@ describe("RagService", () => {
     expect(answer.usage?.outputTokens).toBeGreaterThan(0);
     expect(answer.usage?.totalTokens).toBe((answer.usage?.inputTokens ?? 0) + (answer.usage?.outputTokens ?? 0));
     expect(answer.diagnostics.usageType).toBe("estimated");
+  });
+
+  it("lets exact keyword evidence beat a weak vector-only candidate", async () => {
+    const repository = await buildHybridRepository();
+    const service = new RagService(repository, new HybridProvider());
+
+    const answer = await service.askArchive("alpha decision");
+
+    expect(answer.status).toBe("answered");
+    expect(answer.sources[0]).toMatchObject({
+      chunkId: "chunk-keyword",
+      exactMatch: true,
+      titleMatch: true
+    });
+    expect(answer.sources[0]?.keywordScore).toBeGreaterThan(answer.sources[0]?.vectorScore ?? 0);
+  });
+
+  it("rejects weak vector-only candidates before generation", async () => {
+    const repository = await buildRepository();
+    const provider = new CountingProvider();
+    const service = new RagService(repository, provider);
+
+    await service.buildIndex();
+    const answer = await service.askArchive("unrelated anger timeline");
+
+    expect(answer.status).toBe("insufficient_context");
+    expect(answer.sources).toEqual([]);
+    expect(answer.diagnostics).toMatchObject({
+      candidateCount: 1,
+      rejectedCandidateCount: 1,
+      evidenceStatus: "missing"
+    });
+    expect(provider.answerCalls).toBe(0);
+  });
+
+  it("falls back to local reranking when Gemini reranker output is unusable", async () => {
+    localStorage.setItem(
+      "context-graph-settings",
+      JSON.stringify({
+        theme: "system",
+        ragAnswerModel: "gemini-3.1-flash-lite",
+        ragRerankMode: "gemini",
+        hasGeminiApiKey: true
+      })
+    );
+    const repository = await buildRepository();
+    const service = new RagService(repository, new BadRerankProvider());
+
+    await service.buildIndex();
+    const answer = await service.askArchive("What provider should use Gemini?");
+
+    expect(answer.status).toBe("answered");
+    expect(answer.diagnostics.rerankModeUsed).toBe("local");
+    expect(answer.diagnostics.rerankFallbackReason).toContain("no usable relevance scores");
   });
 });
 
@@ -413,6 +478,52 @@ class NoCitationProvider extends TestProvider {
   }
 }
 
+class CountingProvider extends TestProvider {
+  answerCalls = 0;
+
+  async generateAnswer(): Promise<RagGenerateResult> {
+    this.answerCalls += 1;
+    return super.generateAnswer();
+  }
+}
+
+class BadRerankProvider extends TestProvider {
+  async generateAnswer(prompt?: string): Promise<RagGenerateResult> {
+    if (prompt?.includes("You rerank RAG candidates")) {
+      return { text: JSON.stringify({ candidates: [] }) };
+    }
+
+    return super.generateAnswer();
+  }
+}
+
+class HybridProvider extends TestProvider {
+  async embedTexts(texts: string[]) {
+    return texts.map((text) => {
+      const normalized = text.toLowerCase();
+      if (normalized === "alpha decision") {
+        return [1, 0];
+      }
+
+      if (normalized.includes("vector bait")) {
+        return [1, 0];
+      }
+
+      if (normalized.includes("alpha decision")) {
+        return [0, 1];
+      }
+
+      return [1, 0];
+    });
+  }
+
+  async generateAnswer(): Promise<RagGenerateResult> {
+    return {
+      text: "The alpha decision is documented here. [S1]"
+    };
+  }
+}
+
 async function buildRepository() {
   const repository = new MemoryContextGraphRepository();
   await repository.initialize();
@@ -459,6 +570,100 @@ async function buildRepository() {
   return repository;
 }
 
+async function buildHybridRepository() {
+  const repository = new MemoryContextGraphRepository();
+  await repository.initialize();
+  await repository.createSourceImport({
+    id: "import-hybrid",
+    source: "Claude",
+    fileName: "hybrid.json",
+    fileHash: "hash-hybrid",
+    status: "imported",
+    importedAt: "2024-01-01T00:00:00.000Z"
+  });
+  await repository.saveConversation({
+    id: "conv-vector",
+    sourceImportId: "import-hybrid",
+    source: "Claude",
+    title: "Vector bait",
+    messageCount: 1,
+    importedAt: "2024-01-01T00:00:00.000Z"
+  });
+  await repository.saveConversation({
+    id: "conv-keyword",
+    sourceImportId: "import-hybrid",
+    source: "Claude",
+    title: "Alpha decision",
+    messageCount: 1,
+    importedAt: "2024-01-02T00:00:00.000Z"
+  });
+  await repository.saveMessages([
+    {
+      id: "msg-vector",
+      conversationId: "conv-vector",
+      role: "assistant",
+      content: "Vector bait unrelated material.",
+      orderIndex: 0,
+      contentHash: "message-vector"
+    },
+    {
+      id: "msg-keyword",
+      conversationId: "conv-keyword",
+      role: "assistant",
+      content: "The alpha decision was to keep indexing manual.",
+      orderIndex: 0,
+      contentHash: "message-keyword"
+    }
+  ]);
+  await repository.saveChunks([
+    {
+      id: "chunk-vector",
+      conversationId: "conv-vector",
+      messageId: "msg-vector",
+      chunkIndex: 0,
+      text: "assistant: Vector bait unrelated material.",
+      tokenCount: 5,
+      contentHash: "chunk-vector-hash",
+      startMessageOrder: 0,
+      endMessageOrder: 0,
+      createdAt: "2024-01-01T00:00:00.000Z"
+    },
+    {
+      id: "chunk-keyword",
+      conversationId: "conv-keyword",
+      messageId: "msg-keyword",
+      chunkIndex: 0,
+      text: "assistant: The alpha decision was to keep indexing manual.",
+      tokenCount: 8,
+      contentHash: "chunk-keyword-hash",
+      startMessageOrder: 0,
+      endMessageOrder: 0,
+      createdAt: "2024-01-02T00:00:00.000Z"
+    }
+  ]);
+  await repository.saveChunkEmbeddings([
+    {
+      chunkId: "chunk-vector",
+      provider: "Mock",
+      model: "gemini-embedding-001",
+      dimensions: 2,
+      vector: [1, 0],
+      contentHash: "chunk-vector-hash",
+      embeddedAt: "2024-01-01T00:00:00.000Z"
+    },
+    {
+      chunkId: "chunk-keyword",
+      provider: "Mock",
+      model: "gemini-embedding-001",
+      dimensions: 2,
+      vector: [0, 1],
+      contentHash: "chunk-keyword-hash",
+      embeddedAt: "2024-01-02T00:00:00.000Z"
+    }
+  ]);
+  return repository;
+}
+
 function sourceFixture(sourceNumber: number) {
   return {
     id: `S${sourceNumber}`,
@@ -470,6 +675,11 @@ function sourceFixture(sourceNumber: number) {
     role: "assistant" as const,
     snippet: "Use Gemini.",
     text: "Use Gemini for demo-safe RAG.",
-    score: 0.9
+    score: 0.9,
+    vectorScore: 0.9,
+    keywordScore: 0,
+    rerankScore: 0.9,
+    exactMatch: false,
+    titleMatch: false
   };
 }

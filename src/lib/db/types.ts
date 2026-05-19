@@ -103,6 +103,25 @@ export type RagEmbeddedChunk = RagChunkForEmbedding & {
   embeddedAt: string;
 };
 
+export type RagKeywordChunkHit = RagChunkForEmbedding & {
+  conversationTitle: string;
+  role: MessageRole;
+  date?: string;
+  keywordRank: number;
+};
+
+export type RechunkConversation = {
+  id: string;
+  title: string;
+  importedAt: string;
+  messages: {
+    id: string;
+    role: MessageRole;
+    content: string;
+    orderIndex: number;
+  }[];
+};
+
 export interface ContextGraphRepository {
   initialize(): Promise<void>;
   runInTransaction<T>(fn: () => Promise<T>): Promise<T>;
@@ -128,6 +147,10 @@ export interface ContextGraphRepository {
   listChunksNeedingEmbedding(provider: ChunkEmbeddingRecord["provider"], model: string, limit: number): Promise<RagChunkForEmbedding[]>;
   saveChunkEmbeddings(records: ChunkEmbeddingRecord[]): Promise<void>;
   listEmbeddedChunks(provider: ChunkEmbeddingRecord["provider"], model: string): Promise<RagEmbeddedChunk[]>;
+  searchChunksByKeyword(query: string, limit: number): Promise<RagKeywordChunkHit[]>;
+  getChunkerVersion(): Promise<string | undefined>;
+  listConversationsForRechunk(): Promise<RechunkConversation[]>;
+  replaceAllChunks(records: ChunkRecordInput[], chunkerVersion: string): Promise<void>;
   getConversationGraphLabels(
     fingerprint: string,
     provider: ChunkEmbeddingRecord["provider"],

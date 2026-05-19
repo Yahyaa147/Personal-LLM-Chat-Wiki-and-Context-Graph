@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusPill } from "../../components/StatusPill";
 import type { AppStorage } from "../../lib/database";
+import { getErrorMessage } from "../../lib/errorMessage";
 import { DEFAULT_CONVERSATION_GRAPH_OPTIONS } from "../../lib/services/graphService";
 import { formatDate } from "../../lib/format";
 import type {
@@ -31,6 +32,7 @@ type Selection =
 export function GraphScreen({ storage, imports, onOpenConversation }: GraphScreenProps) {
   const [threshold, setThreshold] = useState(DEFAULT_CONVERSATION_GRAPH_OPTIONS.similarityThreshold);
   const [maxEdges, setMaxEdges] = useState(DEFAULT_CONVERSATION_GRAPH_OPTIONS.maxEdgesPerNode);
+  const [maxConversations, setMaxConversations] = useState(DEFAULT_CONVERSATION_GRAPH_OPTIONS.maxConversations);
   const [importId, setImportId] = useState<string | undefined>();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [includeAiLabels, setIncludeAiLabels] = useState(true);
@@ -47,12 +49,13 @@ export function GraphScreen({ storage, imports, onOpenConversation }: GraphScree
     () => ({
       similarityThreshold: threshold,
       maxEdgesPerNode: maxEdges,
+      maxConversations,
       importId,
       favoritesOnly,
       query,
       includeAiLabels
     }),
-    [favoritesOnly, importId, includeAiLabels, maxEdges, query, threshold]
+    [favoritesOnly, importId, includeAiLabels, maxConversations, maxEdges, query, threshold]
   );
 
   const loadGraph = useCallback(async () => {
@@ -73,7 +76,7 @@ export function GraphScreen({ storage, imports, onOpenConversation }: GraphScree
         return stillExists ? current : undefined;
       });
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not build the graph.");
+      setError(getErrorMessage(loadError, "Could not build the graph."));
       setSnapshot(undefined);
     } finally {
       setIsLoading(false);
@@ -105,7 +108,7 @@ export function GraphScreen({ storage, imports, onOpenConversation }: GraphScree
       setReceipt(nextReceipt);
       await loadGraph();
     } catch (indexError) {
-      setError(indexError instanceof Error ? indexError.message : "Could not build the RAG index.");
+      setError(getErrorMessage(indexError, "Could not build the RAG index."));
     } finally {
       setIsIndexing(false);
     }
@@ -143,6 +146,7 @@ export function GraphScreen({ storage, imports, onOpenConversation }: GraphScree
           includeAiLabels={includeAiLabels}
           importId={importId}
           favoritesOnly={favoritesOnly}
+          maxConversations={maxConversations}
           maxEdges={maxEdges}
           query={query}
           snapshot={snapshot}
@@ -150,6 +154,7 @@ export function GraphScreen({ storage, imports, onOpenConversation }: GraphScree
           onIncludeAiLabelsChange={setIncludeAiLabels}
           onImportIdChange={setImportId}
           onFavoritesOnlyChange={setFavoritesOnly}
+          onMaxConversationsChange={setMaxConversations}
           onMaxEdgesChange={setMaxEdges}
           onQueryChange={setQuery}
           onThresholdChange={setThreshold}
@@ -188,6 +193,7 @@ function GraphControls({
   includeAiLabels,
   importId,
   favoritesOnly,
+  maxConversations,
   maxEdges,
   query,
   snapshot,
@@ -195,6 +201,7 @@ function GraphControls({
   onIncludeAiLabelsChange,
   onImportIdChange,
   onFavoritesOnlyChange,
+  onMaxConversationsChange,
   onMaxEdgesChange,
   onQueryChange,
   onThresholdChange
@@ -203,6 +210,7 @@ function GraphControls({
   includeAiLabels: boolean;
   importId?: string;
   favoritesOnly: boolean;
+  maxConversations: number;
   maxEdges: number;
   query: string;
   snapshot?: ConversationGraphSnapshot;
@@ -210,6 +218,7 @@ function GraphControls({
   onIncludeAiLabelsChange: (value: boolean) => void;
   onImportIdChange: (value: string | undefined) => void;
   onFavoritesOnlyChange: (value: boolean) => void;
+  onMaxConversationsChange: (value: number) => void;
   onMaxEdgesChange: (value: number) => void;
   onQueryChange: (value: string) => void;
   onThresholdChange: (value: number) => void;
@@ -282,6 +291,21 @@ function GraphControls({
           </select>
         </label>
 
+        <label className="block">
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Max conversations</span>
+          <select
+            value={maxConversations}
+            onChange={(event) => onMaxConversationsChange(Number(event.target.value))}
+            className="mt-2 w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm text-slate-950 outline-none focus:border-slate-400 focus:bg-white"
+          >
+            {[100, 300, 500, 1000, 1500, 2000, 2500].map((value) => (
+              <option key={value} value={value}>
+                {value.toLocaleString()}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <label className="flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm text-slate-700">
           <input
             type="checkbox"
@@ -316,8 +340,8 @@ function GraphSummary({ snapshot }: { snapshot?: ConversationGraphSnapshot }) {
   return (
     <div className="space-y-3 rounded-lg border border-line bg-slate-50 p-3">
       <div className="flex flex-wrap gap-2">
-        <StatusPill tone={snapshot.status === "ready" ? "success" : snapshot.status === "needs_index" ? "warning" : "neutral"}>
-          {snapshot.status.replace("_", " ")}
+        <StatusPill tone={snapshot.status === "ready" ? "success" : snapshot.status === "empty" ? "neutral" : "warning"}>
+          {formatGraphStatus(snapshot.status)}
         </StatusPill>
         <StatusPill tone={snapshot.labelStatus === "error" ? "danger" : snapshot.labelStatus === "generated" || snapshot.labelStatus === "cached" ? "success" : "neutral"}>
           labels {snapshot.labelStatus}
@@ -327,8 +351,15 @@ function GraphSummary({ snapshot }: { snapshot?: ConversationGraphSnapshot }) {
         <Metric label="Nodes" value={snapshot.nodes.length.toLocaleString()} />
         <Metric label="Edges" value={snapshot.edges.length.toLocaleString()} />
         <Metric label="Clusters" value={snapshot.stats.communityCount.toLocaleString()} />
-        <Metric label="Chunks" value={snapshot.stats.embeddedChunks.toLocaleString()} />
+        <Metric label="Graph chunks" value={snapshot.stats.embeddedChunks.toLocaleString()} />
+        <Metric label="Indexed" value={`${snapshot.stats.indexEmbeddedChunks.toLocaleString()} / ${snapshot.stats.indexTotalChunks.toLocaleString()}`} />
+        <Metric label="Missing" value={(snapshot.stats.indexMissingChunks + snapshot.stats.indexStaleChunks).toLocaleString()} />
       </dl>
+      {snapshot.status === "partial_index" ? (
+        <p className="text-xs leading-5 text-amber-700">
+          Partial RAG index: {snapshot.stats.indexEmbeddedChunks.toLocaleString()} of {snapshot.stats.indexTotalChunks.toLocaleString()} chunks embedded.
+        </p>
+      ) : null}
       {snapshot.labelError ? <p className="text-xs leading-5 text-amber-700">{snapshot.labelError}</p> : null}
     </div>
   );
@@ -361,18 +392,30 @@ function GraphMain({
   onSelectEdge: (edgeId: string) => void;
   onSelectNode: (nodeId: string) => void;
 }) {
-  if (!snapshot || (isLoading && !snapshot)) {
-    return <CenteredState icon={<Loader2 className="animate-spin" size={26} />} title="Building graph" detail="Aggregating embeddings into conversation vectors." />;
-  }
-
   if (error) {
     return (
       <CenteredState
         icon={<AlertTriangle size={26} />}
         title="Graph failed"
         detail={error}
-      />
+      >
+        {snapshot?.status === "needs_index" || snapshot?.status === "partial_index" ? (
+          <button
+            type="button"
+            onClick={() => void onBuildIndex()}
+            disabled={isIndexing}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-200 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isIndexing ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <BrainCircuit size={17} aria-hidden="true" />}
+            {isIndexing ? "Indexing..." : "Try Index Again"}
+          </button>
+        ) : null}
+      </CenteredState>
     );
+  }
+
+  if (!snapshot || (isLoading && !snapshot)) {
+    return <CenteredState icon={<Loader2 className="animate-spin" size={26} />} title="Building graph" detail="Aggregating embeddings into conversation vectors." />;
   }
 
   if (snapshot.status === "empty") {
@@ -417,8 +460,26 @@ function GraphMain({
   return (
     <div className="relative h-full">
       {isLoading ? (
-        <div className="absolute left-4 top-4 z-10 rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
+        <div className="absolute right-4 top-4 z-10 rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
           Refreshing graph...
+        </div>
+      ) : null}
+      {snapshot.status === "partial_index" ? (
+        <div className="absolute left-4 top-4 z-10 max-w-sm rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 shadow-soft">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">
+              Partial index: {snapshot.stats.indexEmbeddedChunks.toLocaleString()} / {snapshot.stats.indexTotalChunks.toLocaleString()} chunks
+            </span>
+            <button
+              type="button"
+              onClick={() => void onBuildIndex()}
+              disabled={isIndexing}
+              className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-1 font-semibold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isIndexing ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <BrainCircuit size={13} aria-hidden="true" />}
+              {isIndexing ? "Indexing" : "Continue"}
+            </button>
+          </div>
         </div>
       ) : null}
       <GraphCanvas
@@ -610,7 +671,21 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function CenteredState({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
+function formatGraphStatus(status: ConversationGraphSnapshot["status"]): string {
+  return status === "partial_index" ? "partial index" : status.replace("_", " ");
+}
+
+function CenteredState({
+  children,
+  icon,
+  title,
+  detail
+}: {
+  children?: ReactNode;
+  icon: ReactNode;
+  title: string;
+  detail: string;
+}) {
   return (
     <div className="flex h-full items-center justify-center p-8 text-center">
       <div className={clsx("max-w-md", "text-slate-300")}>
@@ -619,6 +694,7 @@ function CenteredState({ icon, title, detail }: { icon: ReactNode; title: string
         </div>
         <h2 className="mt-5 text-lg font-semibold text-white">{title}</h2>
         <p className="mt-2 text-sm leading-6">{detail}</p>
+        {children}
       </div>
     </div>
   );

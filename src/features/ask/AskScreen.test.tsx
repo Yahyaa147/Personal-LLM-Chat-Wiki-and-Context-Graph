@@ -161,6 +161,30 @@ describe("AskScreen", () => {
     expect(onOpenConversation).toHaveBeenCalledWith("conv-1", "msg-1");
   });
 
+  it("shows string errors from RAG index builds", async () => {
+    const storage = {
+      getRagIndexStatus: vi.fn().mockResolvedValue({
+        provider: "Gemini",
+        embeddingModel: "gemini-embedding-001",
+        answerModel: "gemini-3.1-flash-lite",
+        hasApiKey: true,
+        totalChunks: 1,
+        embeddedChunks: 0,
+        missingChunks: 1,
+        staleChunks: 0,
+        ready: false
+      }),
+      buildRagIndex: vi.fn().mockRejectedValue("Gemini rejected the embedding request.")
+    } as unknown as AppStorage;
+
+    render(<AskScreen storage={storage} onOpenConversation={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Build RAG Index/i }));
+
+    expect(await screen.findByText("Gemini rejected the embedding request.")).toBeInTheDocument();
+    expect(screen.queryByText("Could not build the RAG index.")).not.toBeInTheDocument();
+  });
+
   it("renders insufficient evidence diagnostics with closest source leads", async () => {
     const storage = {
       getRagIndexStatus: vi.fn().mockResolvedValue({

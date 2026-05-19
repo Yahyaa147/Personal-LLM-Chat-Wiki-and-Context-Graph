@@ -66,6 +66,34 @@ describe("GraphScreen", () => {
     expect(await screen.findByTestId("graph-canvas")).toBeInTheDocument();
   });
 
+  it("shows string errors from graph loading instead of staying on the loading state", async () => {
+    const storage = {
+      getConversationGraph: vi.fn().mockRejectedValue("SQLite could not read graph rows.")
+    } as unknown as AppStorage;
+
+    render(<GraphScreen storage={storage} imports={[]} onOpenConversation={vi.fn()} />);
+
+    expect(await screen.findByText("Graph failed")).toBeInTheDocument();
+    expect(screen.getByText("SQLite could not read graph rows.")).toBeInTheDocument();
+    expect(screen.queryByText("Aggregating embeddings into conversation vectors.")).not.toBeInTheDocument();
+  });
+
+  it("shows string errors from RAG index builds", async () => {
+    const storage = {
+      getConversationGraph: vi.fn().mockResolvedValue(snapshotFixture("needs_index")),
+      buildRagIndex: vi.fn().mockRejectedValue("Add a Gemini API key in Settings before using RAG.")
+    } as unknown as AppStorage;
+
+    render(<GraphScreen storage={storage} imports={[]} onOpenConversation={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Build RAG Index/i }));
+
+    expect(await screen.findByText("Graph failed")).toBeInTheDocument();
+    expect(screen.getByText("Add a Gemini API key in Settings before using RAG.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try Index Again/i })).toBeInTheDocument();
+    expect(screen.queryByText("Could not build the RAG index.")).not.toBeInTheDocument();
+  });
+
   it("renders a loaded graph and opens the node inspector", async () => {
     const storage = {
       getConversationGraph: vi.fn().mockResolvedValue(snapshotFixture("ready"))
@@ -84,6 +112,40 @@ describe("GraphScreen", () => {
     expect(screen.getByText("RAG Indexing")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Open conversation/i }));
     expect(onOpenConversation).toHaveBeenCalledWith("conv-a");
+  });
+
+  it("marks graph output as partial when the RAG index is incomplete", async () => {
+    const storage = {
+      getConversationGraph: vi.fn().mockResolvedValue({
+        ...snapshotFixture("ready"),
+        status: "partial_index",
+        stats: {
+          ...snapshotFixture("ready").stats,
+          indexTotalChunks: 508,
+          indexEmbeddedChunks: 96,
+          indexMissingChunks: 412,
+          indexStaleChunks: 0
+        }
+      }),
+      buildRagIndex: vi.fn().mockResolvedValue({
+        totalChunks: 508,
+        embeddedChunks: 412,
+        missingChunks: 0,
+        staleChunks: 0,
+        startedAt: "2024-01-01T00:00:00.000Z",
+        completedAt: "2024-01-01T00:00:01.000Z"
+      })
+    } as unknown as AppStorage;
+
+    render(<GraphScreen storage={storage} imports={[]} onOpenConversation={vi.fn()} />);
+
+    expect(await screen.findByTestId("graph-canvas")).toBeInTheDocument();
+    expect(screen.getByText("partial index")).toBeInTheDocument();
+    expect(screen.getByText("Partial RAG index: 96 of 508 chunks embedded.")).toBeInTheDocument();
+    expect(screen.getByText("Partial index: 96 / 508 chunks")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    await waitFor(() => expect(storage.buildRagIndex).toHaveBeenCalled());
   });
 
   it("opens the edge inspector with representative snippets", async () => {
@@ -134,7 +196,7 @@ function snapshotFixture(status: ConversationGraphSnapshot["status"]): Conversat
     options: {
       similarityThreshold: 0.72,
       maxEdgesPerNode: 4,
-      maxConversations: 300,
+      maxConversations: 1000,
       favoritesOnly: false,
       query: "",
       includeAiLabels: true
@@ -149,6 +211,10 @@ function snapshotFixture(status: ConversationGraphSnapshot["status"]): Conversat
       embeddedConversations: 0,
       cappedConversations: 0,
       embeddedChunks: 0,
+      indexTotalChunks: status === "empty" ? 0 : 4,
+      indexEmbeddedChunks: status === "ready" ? 4 : 0,
+      indexMissingChunks: status === "ready" || status === "empty" ? 0 : 4,
+      indexStaleChunks: 0,
       edgeCount: 0,
       communityCount: 0
     }
@@ -233,6 +299,10 @@ function snapshotFixture(status: ConversationGraphSnapshot["status"]): Conversat
       embeddedConversations: 2,
       cappedConversations: 2,
       embeddedChunks: 4,
+      indexTotalChunks: 4,
+      indexEmbeddedChunks: 4,
+      indexMissingChunks: 0,
+      indexStaleChunks: 0,
       edgeCount: 1,
       communityCount: 1
     }

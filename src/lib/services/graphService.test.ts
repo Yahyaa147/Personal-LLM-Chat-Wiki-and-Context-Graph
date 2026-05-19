@@ -116,9 +116,12 @@ describe("GraphService", () => {
     const service = new GraphService(repository, new LabelProvider());
     const snapshot = await service.getConversationGraph({ includeAiLabels: false });
 
-    expect(snapshot.status).toBe("ready");
+    expect(snapshot.status).toBe("partial_index");
     expect(snapshot.nodes.map((node) => node.id)).toEqual(["conv-a"]);
     expect(snapshot.stats.embeddedConversations).toBe(1);
+    expect(snapshot.stats.indexEmbeddedChunks).toBe(1);
+    expect(snapshot.stats.indexMissingChunks).toBe(1);
+    expect(snapshot.stats.indexStaleChunks).toBe(1);
   });
 
   it("assigns Louvain communities from similarity edges", async () => {

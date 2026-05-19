@@ -21,6 +21,8 @@ import type {
   ProcessingJobInput,
   RagChunkForEmbedding,
   RagEmbeddedChunk,
+  RagKeywordChunkHit,
+  RechunkConversation,
   SourceImportRecord,
   SourceImportStats,
   SourceImportStatus,
@@ -119,6 +121,15 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
   }
 
   async deleteSourceImport(id: string): Promise<void> {
+    await this.execute(
+      `
+      DELETE FROM chunks_fts
+      WHERE conversation_id IN (
+        SELECT id FROM conversations WHERE source_import_id = ?
+      )
+    `,
+      [id]
+    );
     await this.execute("DELETE FROM processing_jobs WHERE target_id = ?", [id]);
     await this.execute("DELETE FROM source_imports WHERE id = ?", [id]);
   }
@@ -162,6 +173,24 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
           record.tokenCount ?? null,
           record.contentHash
         ]
+      );
+      await this.execute("DELETE FROM chunks_fts WHERE chunk_id = ?", [record.id]);
+      await this.execute(
+        `
+        INSERT INTO chunks_fts (chunk_id, conversation_id, message_id, conversation_title, role, text)
+        SELECT
+          ch.id,
+          ch.conversation_id,
+          COALESCE(ch.message_id, ''),
+          COALESCE(c.title, 'Untitled conversation'),
+          COALESCE(m.role, 'unknown'),
+          ch.text
+        FROM chunks ch
+        JOIN conversations c ON c.id = ch.conversation_id
+        LEFT JOIN messages m ON m.id = ch.message_id
+        WHERE ch.id = ?
+      `,
+        [record.id]
       );
     }
   }
@@ -439,6 +468,7 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
       await this.deleteProcessingJobsForTargets("message", messageIds);
       await this.deleteProcessingJobsForTargets("chunk", chunkIds);
       await this.deleteEmbeddingsForChunks(chunkIds);
+      await this.deleteChunkFtsRows(chunkIds);
       await this.execute("DELETE FROM source_imports WHERE id = ?", [importId]);
     });
   }
@@ -567,6 +597,7 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
       await this.deleteProcessingJobsForTargets("message", messageIds);
       await this.deleteProcessingJobsForTargets("chunk", chunkIds);
       await this.deleteEmbeddingsForChunks(chunkIds);
+      await this.deleteChunkFtsRows(chunkIds);
       await this.execute("DELETE FROM conversations WHERE id = ?", [conversationId]);
     });
   }
@@ -695,7 +726,7 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
       embeddedChunks,
       missingChunks: totalChunks - embeddedChunks - staleChunks,
       staleChunks,
-      ready: hasApiKey && totalChunks > 0 && embeddedChunks > 0 && staleChunks === 0,
+      ready: hasApiKey && totalChunks > 0 && totalChunks - embeddedChunks - staleChunks === 0 && staleChunks === 0,
       lastEmbeddedAt: row?.lastEmbeddedAt ?? undefined
     };
   }
@@ -788,6 +819,111 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
     );
 
     return rows.flatMap(mapRagEmbeddedChunk);
+  }
+
+  async searchChunksByKeyword(query: string, limit: number): Promise<RagKeywordChunkHit[]> {
+    const ftsQuery = toFtsQuery(query);
+    if (!ftsQuery) {
+      return [];
+    }
+
+    const rows = await this.select<RagKeywordChunkHitRow>(
+      `
+      SELECT
+        ch.id,
+        ch.conversation_id AS conversationId,
+        ch.message_id AS messageId,
+        ch.text,
+        ch.token_count AS tokenCount,
+        ch.content_hash AS contentHash,
+        COALESCE(c.title, 'Untitled conversation') AS conversationTitle,
+        COALESCE(m.role, 'unknown') AS role,
+        COALESCE(m.created_at, c.updated_at, c.created_at, c.imported_at) AS date,
+        bm25(chunks_fts) AS keywordRank
+      FROM chunks_fts
+      JOIN chunks ch ON ch.id = chunks_fts.chunk_id
+      JOIN conversations c ON c.id = ch.conversation_id
+      JOIN source_imports si ON si.id = c.source_import_id
+      LEFT JOIN messages m ON m.id = ch.message_id
+      WHERE chunks_fts MATCH ?
+        AND si.status = 'imported'
+      ORDER BY keywordRank ASC, c.imported_at DESC, ch.conversation_id ASC, ch.chunk_index ASC
+      LIMIT ?
+    `,
+      [ftsQuery, limit]
+    );
+
+    return rows.map(mapRagKeywordChunkHit);
+  }
+
+  async getChunkerVersion(): Promise<string | undefined> {
+    const rows = await this.select<{ value: string }>(
+      "SELECT value FROM app_metadata WHERE key = 'chunker_version' LIMIT 1"
+    );
+    return rows[0]?.value;
+  }
+
+  async listConversationsForRechunk(): Promise<RechunkConversation[]> {
+    const conversationRows = await this.select<RechunkConversationRow>(
+      `
+      SELECT
+        c.id,
+        COALESCE(c.title, 'Untitled conversation') AS title,
+        c.imported_at AS importedAt
+      FROM conversations c
+      JOIN source_imports si ON si.id = c.source_import_id
+      WHERE si.status = 'imported'
+      ORDER BY c.imported_at ASC, c.id ASC
+    `
+    );
+
+    const conversations: RechunkConversation[] = [];
+    for (const conversation of conversationRows) {
+      const messageRows = await this.select<MessageRow>(
+        `
+        SELECT id, conversation_id AS conversationId, role, content, created_at AS createdAt, order_index AS orderIndex
+        FROM messages
+        WHERE conversation_id = ?
+        ORDER BY order_index ASC, id ASC
+      `,
+        [conversation.id]
+      );
+
+      conversations.push({
+        id: conversation.id,
+        title: conversation.title,
+        importedAt: conversation.importedAt,
+        messages: messageRows.map((message) => ({
+          id: message.id,
+          role: toMessageRole(message.role),
+          content: message.content,
+          orderIndex: Number(message.orderIndex)
+        }))
+      });
+    }
+
+    return conversations;
+  }
+
+  async replaceAllChunks(records: ChunkRecordInput[], chunkerVersion: string): Promise<void> {
+    await this.runInTransaction(async () => {
+      await this.execute("DELETE FROM processing_jobs WHERE target_type = 'chunk'");
+      await this.execute("DELETE FROM graph_label_cache");
+      await this.execute("DELETE FROM chunk_embeddings");
+      await this.execute("DELETE FROM chunks_fts");
+      await this.execute("DELETE FROM chunks");
+      await this.saveChunks(records);
+      await this.execute(
+        `
+        INSERT INTO app_metadata (key, value, updated_at)
+        VALUES ('chunker_version', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+          value = excluded.value,
+          updated_at = excluded.updated_at
+      `,
+        [chunkerVersion, new Date().toISOString()]
+      );
+    });
   }
 
   async getConversationGraphLabels(
@@ -894,6 +1030,15 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
     const placeholders = chunkIds.map(() => "?").join(", ");
     await this.execute(`DELETE FROM chunk_embeddings WHERE chunk_id IN (${placeholders})`, chunkIds);
   }
+
+  private async deleteChunkFtsRows(chunkIds: string[]): Promise<void> {
+    if (chunkIds.length === 0) {
+      return;
+    }
+
+    const placeholders = chunkIds.map(() => "?").join(", ");
+    await this.execute(`DELETE FROM chunks_fts WHERE chunk_id IN (${placeholders})`, chunkIds);
+  }
 }
 
 type SourceImportStatsRow = {
@@ -973,6 +1118,19 @@ type RagEmbeddedChunkRow = RagChunkRow & {
   vectorJson: string;
   dimensions: number;
   embeddedAt: string;
+};
+
+type RagKeywordChunkHitRow = RagChunkRow & {
+  conversationTitle: string;
+  role: string;
+  date?: string | null;
+  keywordRank: number;
+};
+
+type RechunkConversationRow = {
+  id: string;
+  title: string;
+  importedAt: string;
 };
 
 type ConversationGraphLabelRow = {
@@ -1104,6 +1262,16 @@ function mapRagEmbeddedChunk(row: RagEmbeddedChunkRow): RagEmbeddedChunk[] {
   }
 }
 
+function mapRagKeywordChunkHit(row: RagKeywordChunkHitRow): RagKeywordChunkHit {
+  return {
+    ...mapRagChunk(row),
+    conversationTitle: row.conversationTitle,
+    role: toMessageRole(row.role),
+    date: row.date ?? undefined,
+    keywordRank: Number(row.keywordRank)
+  };
+}
+
 function mapConversationGraphLabel(row: ConversationGraphLabelRow): ConversationGraphLabel {
   return {
     fingerprint: row.fingerprint,
@@ -1150,6 +1318,15 @@ function makeMatchedSnippet(content: string, query: string): string {
   const suffix = end < normalizedContent.length ? "..." : "";
 
   return `${prefix}${normalizedContent.slice(start, end)}${suffix}`;
+}
+
+function toFtsQuery(query: string): string {
+  const terms = query
+    .toLowerCase()
+    .match(/[\p{L}\p{N}_]+/gu)
+    ?.filter((term) => term.length > 1) ?? [];
+
+  return [...new Set(terms)].map((term) => `${term}*`).join(" OR ");
 }
 
 async function retryDatabaseLock<T>(operation: () => Promise<T>, maxAttempts = 8): Promise<T> {

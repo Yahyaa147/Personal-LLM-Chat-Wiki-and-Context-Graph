@@ -14,7 +14,8 @@ import type {
   ConversationGraphResolvedOptions,
   ConversationGraphSnapshot,
   ConversationSummary,
-  RagAnswerModel
+  RagAnswerModel,
+  RagIndexStatus
 } from "../types";
 import { stableHash } from "../utils/hash";
 import {
@@ -28,7 +29,7 @@ import { cosineSimilarity } from "./ragService";
 export const DEFAULT_CONVERSATION_GRAPH_OPTIONS: ConversationGraphResolvedOptions = {
   similarityThreshold: 0.72,
   maxEdgesPerNode: 4,
-  maxConversations: 300,
+  maxConversations: 1000,
   favoritesOnly: false,
   query: "",
   includeAiLabels: true
@@ -77,12 +78,13 @@ export class GraphService {
     const resolvedOptions = normalizeGraphOptions(options);
     const generatedAt = new Date().toISOString();
     const answerModel = await this.getAnswerModel();
-    const [allConversations, scopedConversations, embeddedChunks] = await Promise.all([
+    const [allConversations, scopedConversations, embeddedChunks, indexStatus] = await Promise.all([
       this.repository.listConversations(),
       resolvedOptions.importId
         ? this.repository.getConversationsByImport(resolvedOptions.importId)
         : this.repository.listConversations(),
-      this.repository.listEmbeddedChunks(this.provider.name, GEMINI_EMBEDDING_MODEL)
+      this.repository.listEmbeddedChunks(this.provider.name, GEMINI_EMBEDDING_MODEL),
+      this.getIndexStatus(answerModel)
     ]);
     const candidateConversations = filterConversations(scopedConversations, resolvedOptions);
     const cappedConversations = candidateConversations.slice(0, resolvedOptions.maxConversations);
@@ -97,7 +99,8 @@ export class GraphService {
         answerModel,
         options: resolvedOptions,
         totalConversations: allConversations.length,
-        candidateConversations: 0
+        candidateConversations: 0,
+        indexStatus
       });
     }
 
@@ -109,7 +112,8 @@ export class GraphService {
         answerModel,
         options: resolvedOptions,
         totalConversations: allConversations.length,
-        candidateConversations: candidateConversations.length
+        candidateConversations: candidateConversations.length,
+        indexStatus
       });
     }
 
@@ -123,7 +127,8 @@ export class GraphService {
         options: resolvedOptions,
         totalConversations: allConversations.length,
         candidateConversations: candidateConversations.length,
-        embeddedChunks: candidateChunks.length
+        embeddedChunks: candidateChunks.length,
+        indexStatus
       });
     }
 
@@ -161,7 +166,7 @@ export class GraphService {
     }));
 
     return {
-      status: "ready",
+      status: isIndexComplete(indexStatus) ? "ready" : "partial_index",
       generatedAt,
       provider: this.provider.name,
       embeddingModel: GEMINI_EMBEDDING_MODEL,
@@ -179,6 +184,7 @@ export class GraphService {
         embeddedConversations: vectors.length,
         cappedConversations: cappedConversations.length,
         embeddedChunks: candidateChunks.length,
+        ...indexStats(indexStatus),
         edgeCount: edges.length,
         communityCount: labeledCommunities.length
       }
@@ -266,12 +272,22 @@ export class GraphService {
       return DEFAULT_RAG_ANSWER_MODEL;
     }
   }
+
+  private async getIndexStatus(answerModel: RagAnswerModel): Promise<RagIndexStatus> {
+    const hasApiKey = await this.provider.hasApiKey().catch(() => false);
+    return this.repository.getRagIndexStatus(
+      this.provider.name,
+      GEMINI_EMBEDDING_MODEL,
+      answerModel,
+      hasApiKey
+    );
+  }
 }
 
 export function normalizeGraphOptions(options: ConversationGraphOptions = {}): ConversationGraphResolvedOptions {
   const similarityThreshold = clampNumber(options.similarityThreshold, 0.1, 0.99, DEFAULT_CONVERSATION_GRAPH_OPTIONS.similarityThreshold);
   const maxEdgesPerNode = Math.max(1, Math.min(12, Math.round(options.maxEdgesPerNode ?? DEFAULT_CONVERSATION_GRAPH_OPTIONS.maxEdgesPerNode)));
-  const maxConversations = Math.max(10, Math.min(500, Math.round(options.maxConversations ?? DEFAULT_CONVERSATION_GRAPH_OPTIONS.maxConversations)));
+  const maxConversations = Math.max(10, Math.min(2500, Math.round(options.maxConversations ?? DEFAULT_CONVERSATION_GRAPH_OPTIONS.maxConversations)));
 
   return {
     similarityThreshold,
@@ -470,7 +486,8 @@ function emptySnapshot({
   options,
   totalConversations,
   candidateConversations,
-  embeddedChunks = 0
+  embeddedChunks = 0,
+  indexStatus
 }: {
   status: ConversationGraphSnapshot["status"];
   generatedAt: string;
@@ -480,6 +497,7 @@ function emptySnapshot({
   totalConversations: number;
   candidateConversations: number;
   embeddedChunks?: number;
+  indexStatus: RagIndexStatus;
 }): ConversationGraphSnapshot {
   return {
     status,
@@ -499,10 +517,24 @@ function emptySnapshot({
       embeddedConversations: 0,
       cappedConversations: 0,
       embeddedChunks,
+      ...indexStats(indexStatus),
       edgeCount: 0,
       communityCount: 0
     }
   };
+}
+
+function indexStats(indexStatus: RagIndexStatus) {
+  return {
+    indexTotalChunks: indexStatus.totalChunks,
+    indexEmbeddedChunks: indexStatus.embeddedChunks,
+    indexMissingChunks: indexStatus.missingChunks,
+    indexStaleChunks: indexStatus.staleChunks
+  };
+}
+
+function isIndexComplete(indexStatus: RagIndexStatus): boolean {
+  return indexStatus.totalChunks > 0 && indexStatus.missingChunks === 0 && indexStatus.staleChunks === 0;
 }
 
 function toGraphEdge(

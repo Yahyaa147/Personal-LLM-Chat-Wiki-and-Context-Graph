@@ -3,6 +3,7 @@ import { MemoryContextGraphRepository } from "../db/memoryRepository";
 import type { MessageRecordInput } from "../db/types";
 import { ImportService } from "./importService";
 import { ChunkService } from "./chunkService";
+import { CURRENT_CHUNKER_VERSION, RechunkMigrationService } from "./rechunkMigrationService";
 
 const fakeClaudeExport = JSON.stringify([
   {
@@ -296,6 +297,116 @@ describe("ChunkService", () => {
 
     expect(first.map((chunk) => chunk.contentHash)).toEqual(second.map((chunk) => chunk.contentHash));
     expect(first.map((chunk) => chunk.id)).toEqual(second.map((chunk) => chunk.id));
+  });
+
+  it("builds v2 chunks with conversation title and ordered message windows", () => {
+    const service = new ChunkService();
+    const chunks = service.chunkConversation(
+      { id: "conv_ordered", title: "Windowed decisions" },
+      [
+        {
+          id: "msg_2",
+          role: "assistant",
+          orderIndex: 1,
+          content: "Second message should stay after the first."
+        },
+        {
+          id: "msg_1",
+          role: "user",
+          orderIndex: 0,
+          content: "First message starts the window."
+        }
+      ],
+      "2024-01-01T00:00:00Z"
+    );
+
+    expect(chunks[0]?.text).toContain("Conversation: Windowed decisions");
+    expect(chunks[0]?.text.indexOf("user: First message")).toBeLessThan(chunks[0]?.text.indexOf("assistant: Second message"));
+  });
+});
+
+describe("RechunkMigrationService", () => {
+  it("rebuilds old chunks, clears derived RAG data, and marks the chunker version", async () => {
+    const repository = new MemoryContextGraphRepository();
+    await repository.initialize();
+    await repository.createSourceImport({
+      id: "import-old",
+      source: "Claude",
+      fileName: "old.json",
+      fileHash: "hash-old",
+      status: "imported",
+      importedAt: "2024-01-01T00:00:00.000Z"
+    });
+    await repository.saveConversation({
+      id: "conv-old",
+      sourceImportId: "import-old",
+      source: "Claude",
+      title: "Old chunks",
+      messageCount: 1,
+      importedAt: "2024-01-01T00:00:00.000Z"
+    });
+    await repository.saveMessages([
+      {
+        id: "msg-old",
+        conversationId: "conv-old",
+        role: "assistant",
+        content: "Rechunk this message.",
+        orderIndex: 0,
+        contentHash: "message-old"
+      }
+    ]);
+    await repository.saveChunks([
+      {
+        id: "old-chunk",
+        conversationId: "conv-old",
+        messageId: "msg-old",
+        chunkIndex: 0,
+        text: "assistant: legacy chunk",
+        tokenCount: 3,
+        contentHash: "old-chunk-hash",
+        startMessageOrder: 0,
+        endMessageOrder: 0,
+        createdAt: "2024-01-01T00:00:00.000Z"
+      }
+    ]);
+    await repository.saveChunkEmbeddings([
+      {
+        chunkId: "old-chunk",
+        provider: "Gemini",
+        model: "gemini-embedding-001",
+        dimensions: 2,
+        vector: [1, 0],
+        contentHash: "old-chunk-hash",
+        embeddedAt: "2024-01-01T00:00:00.000Z"
+      }
+    ]);
+    await repository.saveConversationGraphLabels([
+      {
+        fingerprint: "old",
+        provider: "Gemini",
+        model: "gemini-3.1-flash-lite",
+        communityId: "community",
+        label: "Old",
+        summary: "Old label",
+        generatedAt: "2024-01-01T00:00:00.000Z"
+      }
+    ]);
+
+    await new RechunkMigrationService(repository).migrateIfNeeded();
+
+    expect(await repository.getChunkerVersion()).toBe(CURRENT_CHUNKER_VERSION);
+    expect(repository.getEmbeddingCount()).toBe(0);
+    await expect(repository.getConversationGraphLabels("old", "Gemini", "gemini-3.1-flash-lite")).resolves.toEqual([]);
+    await expect(
+      repository.getRagIndexStatus("Gemini", "gemini-embedding-001", "gemini-3.1-flash-lite", true)
+    ).resolves.toMatchObject({
+      totalChunks: 1,
+      embeddedChunks: 0,
+      missingChunks: 1,
+      ready: false
+    });
+    const [conversation] = await repository.listConversationsForRechunk();
+    expect(conversation?.title).toBe("Old chunks");
   });
 });
 

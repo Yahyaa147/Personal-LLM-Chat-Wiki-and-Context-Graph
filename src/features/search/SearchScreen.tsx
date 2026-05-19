@@ -162,11 +162,18 @@ export function SearchScreen({ storage, onOpenConversation }: SearchScreenProps)
                   <h2 className="break-words text-sm font-semibold text-slate-950">{result.conversationTitle}</h2>
                   <div className="flex items-center gap-2">
                     <StatusPill>{roleLabel(result.role)}</StatusPill>
-                    <StatusPill>{Math.round(result.score * 100)}% match</StatusPill>
+                    <StatusPill>{formatScore(result.score)} match</StatusPill>
                     <span className="text-xs text-slate-500">{formatDate(result.date)}</span>
                   </div>
                 </div>
                 <p className="mt-3 text-sm leading-6 text-slate-700">{result.snippet}</p>
+                <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium text-slate-600">
+                  <span>Vector {formatScore(result.vectorScore)}</span>
+                  <span>Keyword {formatScore(result.keywordScore)}</span>
+                  <span>Rerank {formatScore(result.rerankScore)}</span>
+                  {result.exactMatch ? <span>Exact match</span> : null}
+                  {result.titleMatch ? <span>Title match</span> : null}
+                </div>
                 <div className="mt-3 flex items-center justify-between gap-3 text-xs font-semibold text-slate-500">
                   <span>Matched indexed chunk</span>
                   <span>Open conversation</span>
@@ -178,4 +185,8 @@ export function SearchScreen({ storage, onOpenConversation }: SearchScreenProps)
       </div>
     </main>
   );
+}
+
+function formatScore(score?: number): string {
+  return score === undefined ? "0%" : `${Math.round(score * 100)}%`;
 }

@@ -10,6 +10,7 @@ describe("settings", () => {
     const saved = await saveAppSettings({
       theme: "dark",
       ragAnswerModel: "gemini-3.1-flash-lite",
+      ragRerankMode: "gemini",
       geminiApiKey: "secret-key"
     });
     const loaded = await loadAppSettings();
@@ -17,6 +18,7 @@ describe("settings", () => {
     expect(saved).toMatchObject({
       theme: "dark",
       ragAnswerModel: "gemini-3.1-flash-lite",
+      ragRerankMode: "gemini",
       hasGeminiApiKey: true
     });
     expect(loaded).toEqual(saved);
@@ -35,6 +37,7 @@ describe("settings", () => {
 
     await expect(loadAppSettings()).resolves.toMatchObject({
       ragAnswerModel: "gemini-3.1-flash-lite",
+      ragRerankMode: "local",
       hasGeminiApiKey: true
     });
   });

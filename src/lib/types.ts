@@ -144,6 +144,7 @@ export type SearchResult = {
 };
 
 export type RagAnswerModel = "gemini-3.1-flash-lite" | "gemini-2.5-flash";
+export type RagRerankMode = "local" | "gemini";
 
 export type ChunkEmbeddingRecord = {
   chunkId: string;
@@ -196,6 +197,12 @@ export type RagSource = {
   snippet: string;
   text: string;
   score: number;
+  vectorScore: number;
+  keywordScore: number;
+  rerankScore: number;
+  exactMatch: boolean;
+  titleMatch: boolean;
+  rerankReason?: string;
 };
 
 export type SemanticSearchResult = RagSource;
@@ -227,16 +234,26 @@ export type CitationQuality = {
 
 export type RagAnswerDiagnostics = {
   chunksSearched: number;
+  candidateCount: number;
+  rejectedCandidateCount: number;
   sourcesReturned: number;
   hasEnoughEvidence: boolean;
   evidenceStatus: "supported" | "weak" | "missing";
   evidenceReason?: string;
+  rerankModeUsed: RagRerankMode;
+  rerankFallbackReason?: string;
   topScore?: number;
   topScores: {
     sourceNumber: number;
     score: number;
+    vectorScore: number;
+    keywordScore: number;
+    rerankScore: number;
+    exactMatch: boolean;
+    titleMatch: boolean;
     conversationTitle: string;
     chunkId: string;
+    rerankReason?: string;
   }[];
   usageType: "provider" | "estimated" | "unavailable";
   citationQuality: CitationQuality;
@@ -335,7 +352,7 @@ export type ConversationGraphLabelStatus =
   | "error";
 
 export type ConversationGraphSnapshot = {
-  status: "empty" | "needs_index" | "ready";
+  status: "empty" | "needs_index" | "partial_index" | "ready";
   generatedAt: string;
   provider: ChunkEmbeddingRecord["provider"];
   embeddingModel: string;
@@ -353,6 +370,10 @@ export type ConversationGraphSnapshot = {
     embeddedConversations: number;
     cappedConversations: number;
     embeddedChunks: number;
+    indexTotalChunks: number;
+    indexEmbeddedChunks: number;
+    indexMissingChunks: number;
+    indexStaleChunks: number;
     edgeCount: number;
     communityCount: number;
   };

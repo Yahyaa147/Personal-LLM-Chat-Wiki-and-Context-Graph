@@ -1,5 +1,5 @@
 import { createPreview } from "../parsers/claudeParser";
-import type { ContextGraphRepository, RagEmbeddedChunk } from "../db/types";
+import type { ContextGraphRepository, RagEmbeddedChunk, RagKeywordChunkHit } from "../db/types";
 import { loadAppSettings } from "../settings";
 import type {
   CitationClaimRow,
@@ -11,6 +11,7 @@ import type {
   RagIndexProgress,
   RagIndexReceipt,
   RagIndexStatus,
+  RagRerankMode,
   RagSource,
   SemanticSearchResult
 } from "../types";
@@ -24,6 +25,32 @@ import {
 const EMBEDDING_BATCH_SIZE = 8;
 const SEMANTIC_RESULT_LIMIT = 20;
 const ASK_SOURCE_LIMIT = 6;
+const VECTOR_CANDIDATE_LIMIT = 40;
+const KEYWORD_CANDIDATE_LIMIT = 40;
+const RERANK_CANDIDATE_LIMIT = 30;
+const SEMANTIC_MIN_SCORE = 0.35;
+const ASK_MIN_SCORE = 0.5;
+
+type RetrievalPurpose = "semantic" | "ask";
+
+type HybridCandidate = {
+  chunk: RagEmbeddedChunk | RagKeywordChunkHit;
+  vectorScore: number;
+  keywordScore: number;
+  exactMatch: boolean;
+  titleMatch: boolean;
+  lexicalScore: number;
+  recencyScore: number;
+  localScore: number;
+  rerankScore: number;
+  rerankReason?: string;
+};
+
+type RerankResult = {
+  candidates: HybridCandidate[];
+  modeUsed: RagRerankMode;
+  fallbackReason?: string;
+};
 
 export class RagService {
   constructor(
@@ -107,7 +134,7 @@ export class RagService {
     }
 
     await this.requireProviderReady();
-    return (await this.retrieveSources(trimmed, limit)).sources;
+    return (await this.retrieveSources(trimmed, limit, "semantic")).sources;
   }
 
   async askArchive(question: string): Promise<RagAnswer> {
@@ -129,7 +156,7 @@ export class RagService {
     }
 
     await this.requireProviderReady();
-    const retrieval = await this.retrieveSources(trimmed, ASK_SOURCE_LIMIT);
+    const retrieval = await this.retrieveSources(trimmed, ASK_SOURCE_LIMIT, "ask", model);
     const sources = retrieval.sources;
     if (sources.length === 0) {
       return {
@@ -186,38 +213,105 @@ export class RagService {
 
   private async retrieveSources(
     query: string,
-    limit: number
+    limit: number,
+    purpose: RetrievalPurpose,
+    model?: RagAnswerModel
   ): Promise<{ sources: RagSource[]; diagnostics: RagAnswerDiagnostics }> {
-    const chunks = await this.repository.listEmbeddedChunks(this.provider.name, GEMINI_EMBEDDING_MODEL);
-    if (chunks.length === 0) {
+    const [embeddedChunks, keywordHits] = await Promise.all([
+      this.repository.listEmbeddedChunks(this.provider.name, GEMINI_EMBEDDING_MODEL),
+      this.repository.searchChunksByKeyword(query, KEYWORD_CANDIDATE_LIMIT)
+    ]);
+
+    if (embeddedChunks.length === 0 && keywordHits.length === 0) {
       return {
         sources: [],
         diagnostics: emptyDiagnostics()
       };
     }
 
-    const [queryVector] = await this.provider.embedTexts([query]);
-    const sources = rankChunks(queryVector, chunks, limit);
+    const [queryVector] = embeddedChunks.length > 0 ? await this.provider.embedTexts([query]) : [[]];
+    const vectorCandidates = rankVectorCandidates(queryVector, embeddedChunks, VECTOR_CANDIDATE_LIMIT);
+    const localCandidates = mergeHybridCandidates(query, vectorCandidates, keywordHits)
+      .sort(compareHybridCandidates)
+      .slice(0, RERANK_CANDIDATE_LIMIT);
+    const requestedRerankMode = await this.getRerankMode();
+    const reranked = await this.rerankCandidates(query, localCandidates, requestedRerankMode, model ?? (await this.getAnswerModel()));
+    const threshold = purpose === "ask" ? ASK_MIN_SCORE : SEMANTIC_MIN_SCORE;
+    const acceptedCandidates = reranked.candidates
+      .filter((candidate) => candidate.rerankScore >= threshold)
+      .sort(compareHybridCandidates)
+      .slice(0, limit);
+    const sources = acceptedCandidates.map(toRagSource);
+    const rejectedCandidateCount = Math.max(0, reranked.candidates.length - acceptedCandidates.length);
 
     return {
       sources,
       diagnostics: {
-        chunksSearched: chunks.length,
+        chunksSearched: embeddedChunks.length,
+        candidateCount: reranked.candidates.length,
+        rejectedCandidateCount,
         sourcesReturned: sources.length,
         hasEnoughEvidence: false,
-        evidenceStatus: "weak",
-        evidenceReason: "Retrieved chunks are candidate leads until an answer is supported by citations.",
+        evidenceStatus: sources.length > 0 ? "weak" : "missing",
+        evidenceReason: sources.length > 0
+          ? "Retrieved chunks are candidate leads until an answer is supported by citations."
+          : "No hybrid retrieval candidate passed the evidence threshold.",
+        rerankModeUsed: reranked.modeUsed,
+        rerankFallbackReason: reranked.fallbackReason,
         topScore: sources[0]?.score,
-        topScores: sources.map((source) => ({
-          sourceNumber: source.sourceNumber,
-          score: source.score,
-          conversationTitle: source.conversationTitle,
-          chunkId: source.chunkId
-        })),
+        topScores: sources.map(sourceScoreBreakdown),
         usageType: "unavailable",
         citationQuality: emptyCitationQuality()
       }
     };
+  }
+
+  private async rerankCandidates(
+    query: string,
+    candidates: HybridCandidate[],
+    mode: RagRerankMode,
+    model: RagAnswerModel
+  ): Promise<RerankResult> {
+    if (mode !== "gemini" || candidates.length === 0) {
+      return { candidates, modeUsed: "local" };
+    }
+
+    try {
+      const prompt = buildRerankPrompt(query, candidates);
+      const generated = await this.provider.generateAnswer(prompt, model);
+      const relevanceByChunk = parseRerankJson(generated.text);
+      if (relevanceByChunk.size === 0) {
+        return {
+          candidates,
+          modeUsed: "local",
+          fallbackReason: "Gemini reranker returned no usable relevance scores."
+        };
+      }
+
+      const reranked = candidates
+        .map((candidate) => {
+          const relevance = relevanceByChunk.get(candidate.chunk.id);
+          if (!relevance) {
+            return candidate;
+          }
+
+          const rerankScore = clamp01(0.75 * relevance.score + 0.25 * candidate.localScore);
+          return {
+            ...candidate,
+            rerankScore,
+            rerankReason: relevance.reason
+          };
+        })
+        .sort(compareHybridCandidates);
+
+      return { candidates: reranked, modeUsed: "gemini" };
+    } catch (error) {
+      return {
+        candidates,
+        modeUsed: "local",
+        fallbackReason: error instanceof Error ? error.message : "Gemini reranker failed."
+      };
+    }
   }
 
   private async getAnswerModel(): Promise<RagAnswerModel> {
@@ -225,6 +319,14 @@ export class RagService {
       return (await loadAppSettings()).ragAnswerModel;
     } catch {
       return DEFAULT_RAG_ANSWER_MODEL;
+    }
+  }
+
+  private async getRerankMode(): Promise<RagRerankMode> {
+    try {
+      return (await loadAppSettings()).ragRerankMode;
+    } catch {
+      return "local";
     }
   }
 
@@ -239,10 +341,13 @@ export class RagService {
 function emptyDiagnostics(): RagAnswerDiagnostics {
   return {
     chunksSearched: 0,
+    candidateCount: 0,
+    rejectedCandidateCount: 0,
     sourcesReturned: 0,
     hasEnoughEvidence: false,
     evidenceStatus: "missing",
     evidenceReason: "No indexed chunks were available for retrieval.",
+    rerankModeUsed: "local",
     topScores: [],
     usageType: "unavailable",
     citationQuality: emptyCitationQuality()
@@ -259,6 +364,248 @@ function emptyCitationQuality(): CitationQuality {
     checkedSentenceCount: 0,
     claimRows: []
   };
+}
+
+function rankVectorCandidates(queryVector: number[], chunks: RagEmbeddedChunk[], limit: number): HybridCandidate[] {
+  return chunks
+    .map((chunk) => ({
+      chunk,
+      vectorScore: clamp01(cosineSimilarity(queryVector, chunk.vector))
+    }))
+    .filter((candidate) => candidate.vectorScore > 0)
+    .sort((left, right) => right.vectorScore - left.vectorScore || left.chunk.id.localeCompare(right.chunk.id))
+    .slice(0, limit)
+    .map(({ chunk, vectorScore }) => createHybridCandidate(chunk, { vectorScore }));
+}
+
+function mergeHybridCandidates(
+  query: string,
+  vectorCandidates: HybridCandidate[],
+  keywordHits: RagKeywordChunkHit[]
+): HybridCandidate[] {
+  const candidatesByChunk = new Map<string, HybridCandidate>();
+
+  for (const candidate of vectorCandidates) {
+    candidatesByChunk.set(candidate.chunk.id, candidate);
+  }
+
+  keywordHits.forEach((hit, index) => {
+    const existing = candidatesByChunk.get(hit.id);
+    const keywordScore = keywordScoreForIndex(index, keywordHits.length);
+    if (existing) {
+      candidatesByChunk.set(hit.id, {
+        ...existing,
+        chunk: existing.chunk,
+        keywordScore: Math.max(existing.keywordScore, keywordScore)
+      });
+    } else {
+      candidatesByChunk.set(hit.id, createHybridCandidate(hit, { keywordScore }));
+    }
+  });
+
+  const candidates = [...candidatesByChunk.values()];
+  const dated = candidates
+    .map((candidate) => ({ candidate, time: candidate.chunk.date ? Date.parse(candidate.chunk.date) : Number.NaN }))
+    .filter((item) => !Number.isNaN(item.time));
+  const minTime = Math.min(...dated.map((item) => item.time));
+  const maxTime = Math.max(...dated.map((item) => item.time));
+
+  return candidates.map((candidate) => {
+    const exactMatch = hasExactMatch(query, candidate.chunk);
+    const titleMatch = hasTitleMatch(query, candidate.chunk);
+    const lexicalScore = lexicalOverlapScore(query, `${candidate.chunk.conversationTitle} ${candidate.chunk.text}`);
+    const parsedTime = candidate.chunk.date ? Date.parse(candidate.chunk.date) : Number.NaN;
+    const recencyScore = Number.isNaN(parsedTime)
+      ? 0
+      : minTime === maxTime
+        ? 0.5
+        : clamp01((parsedTime - minTime) / (maxTime - minTime));
+    const localScore = localRerankScore({
+      vectorScore: candidate.vectorScore,
+      keywordScore: candidate.keywordScore,
+      exactMatch,
+      titleMatch,
+      lexicalScore,
+      recencyScore
+    });
+
+    return {
+      ...candidate,
+      exactMatch,
+      titleMatch,
+      lexicalScore,
+      recencyScore,
+      localScore,
+      rerankScore: localScore
+    };
+  });
+}
+
+function createHybridCandidate(
+  chunk: RagEmbeddedChunk | RagKeywordChunkHit,
+  scores: { vectorScore?: number; keywordScore?: number }
+): HybridCandidate {
+  return {
+    chunk,
+    vectorScore: scores.vectorScore ?? 0,
+    keywordScore: scores.keywordScore ?? 0,
+    exactMatch: false,
+    titleMatch: false,
+    lexicalScore: 0,
+    recencyScore: 0,
+    localScore: 0,
+    rerankScore: 0
+  };
+}
+
+function keywordScoreForIndex(index: number, total: number): number {
+  if (total <= 1) {
+    return 1;
+  }
+
+  return clamp01(1 - (index / (total - 1)) * 0.5);
+}
+
+function localRerankScore({
+  vectorScore,
+  keywordScore,
+  exactMatch,
+  titleMatch,
+  lexicalScore,
+  recencyScore
+}: {
+  vectorScore: number;
+  keywordScore: number;
+  exactMatch: boolean;
+  titleMatch: boolean;
+  lexicalScore: number;
+  recencyScore: number;
+}): number {
+  return clamp01(
+    vectorScore * 0.35 +
+      keywordScore * 0.3 +
+      (exactMatch ? 0.15 : 0) +
+      (titleMatch ? 0.1 : 0) +
+      lexicalScore * 0.07 +
+      recencyScore * 0.03
+  );
+}
+
+function hasExactMatch(query: string, chunk: RagEmbeddedChunk | RagKeywordChunkHit): boolean {
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery) {
+    return false;
+  }
+
+  return normalizeSearchText(`${chunk.conversationTitle} ${chunk.text}`).includes(normalizedQuery);
+}
+
+function hasTitleMatch(query: string, chunk: RagEmbeddedChunk | RagKeywordChunkHit): boolean {
+  const title = normalizeSearchText(chunk.conversationTitle);
+  if (!title) {
+    return false;
+  }
+
+  const queryTerms = [...normalizedTerms(query)];
+  return queryTerms.some((term) => title.includes(term));
+}
+
+function compareHybridCandidates(left: HybridCandidate, right: HybridCandidate): number {
+  return right.rerankScore - left.rerankScore || right.localScore - left.localScore || left.chunk.id.localeCompare(right.chunk.id);
+}
+
+function toRagSource(candidate: HybridCandidate, index: number): RagSource {
+  return {
+    id: `S${index + 1}`,
+    sourceNumber: index + 1,
+    chunkId: candidate.chunk.id,
+    conversationId: candidate.chunk.conversationId,
+    conversationTitle: candidate.chunk.conversationTitle,
+    messageId: candidate.chunk.messageId,
+    role: candidate.chunk.role,
+    date: candidate.chunk.date,
+    snippet: createPreview(candidate.chunk.text, 260),
+    text: candidate.chunk.text,
+    score: candidate.rerankScore,
+    vectorScore: candidate.vectorScore,
+    keywordScore: candidate.keywordScore,
+    rerankScore: candidate.rerankScore,
+    exactMatch: candidate.exactMatch,
+    titleMatch: candidate.titleMatch,
+    rerankReason: candidate.rerankReason
+  };
+}
+
+function sourceScoreBreakdown(source: RagSource): RagAnswerDiagnostics["topScores"][number] {
+  return {
+    sourceNumber: source.sourceNumber,
+    score: source.score,
+    vectorScore: source.vectorScore,
+    keywordScore: source.keywordScore,
+    rerankScore: source.rerankScore,
+    exactMatch: source.exactMatch,
+    titleMatch: source.titleMatch,
+    conversationTitle: source.conversationTitle,
+    chunkId: source.chunkId,
+    rerankReason: source.rerankReason
+  };
+}
+
+function buildRerankPrompt(question: string, candidates: HybridCandidate[]): string {
+  const payload = candidates.map((candidate, index) => ({
+    rank: index + 1,
+    chunkId: candidate.chunk.id,
+    conversationTitle: candidate.chunk.conversationTitle,
+    role: candidate.chunk.role,
+    localScore: Number(candidate.localScore.toFixed(4)),
+    vectorScore: Number(candidate.vectorScore.toFixed(4)),
+    keywordScore: Number(candidate.keywordScore.toFixed(4)),
+    exactMatch: candidate.exactMatch,
+    titleMatch: candidate.titleMatch,
+    text: createPreview(candidate.chunk.text, 900)
+  }));
+
+  return `You rerank RAG candidates for a local AI conversation archive.
+Return JSON only, with this shape:
+{"candidates":[{"chunkId":"chunk id","relevance":0.0,"reason":"short reason"}]}
+Use relevance 0 when the candidate does not help answer the question, and 1 when it directly answers it.
+
+Question:
+${question}
+
+Candidates:
+${JSON.stringify(payload, null, 2)}`;
+}
+
+function parseRerankJson(text: string): Map<string, { score: number; reason?: string }> {
+  const cleaned = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+  const parsed = JSON.parse(cleaned) as { candidates?: { chunkId?: unknown; relevance?: unknown; reason?: unknown }[] };
+  const scores = new Map<string, { score: number; reason?: string }>();
+
+  for (const item of parsed.candidates ?? []) {
+    if (typeof item.chunkId !== "string" || typeof item.relevance !== "number") {
+      continue;
+    }
+
+    scores.set(item.chunkId, {
+      score: clamp01(item.relevance),
+      reason: typeof item.reason === "string" ? item.reason : undefined
+    });
+  }
+
+  return scores;
+}
+
+function normalizeSearchText(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+
+  return Math.max(0, Math.min(1, value));
 }
 
 function isInsufficientContextAnswer(answer: string): boolean {
@@ -533,7 +880,7 @@ export function rankChunks(queryVector: number[], chunks: RagEmbeddedChunk[], li
   return chunks
     .map((chunk) => ({
       chunk,
-      score: cosineSimilarity(queryVector, chunk.vector)
+      score: clamp01(cosineSimilarity(queryVector, chunk.vector))
     }))
     .filter((result) => result.score > 0)
     .sort((left, right) => right.score - left.score || left.chunk.id.localeCompare(right.chunk.id))
@@ -549,7 +896,12 @@ export function rankChunks(queryVector: number[], chunks: RagEmbeddedChunk[], li
       date: chunk.date,
       snippet: createPreview(chunk.text, 260),
       text: chunk.text,
-      score
+      score,
+      vectorScore: score,
+      keywordScore: 0,
+      rerankScore: score,
+      exactMatch: false,
+      titleMatch: false
     }));
 }
 

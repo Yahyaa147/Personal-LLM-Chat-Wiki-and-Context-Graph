@@ -37,8 +37,8 @@ type Segment = {
 };
 
 const DEFAULT_CHUNK_CONFIG: ChunkConfig = {
-  targetTokens: 700,
-  overlapTokens: 100,
+  targetTokens: 650,
+  overlapTokens: 120,
   minChunkTokens: 80
 };
 
@@ -53,22 +53,27 @@ export class ChunkService {
     messages: ChunkMessage[],
     createdAt = new Date().toISOString()
   ): ChunkRecordInput[] {
-    const segments = messages.flatMap((message) => this.messageToSegments(message));
+    const segments = messages
+      .slice()
+      .sort((left, right) => left.orderIndex - right.orderIndex || left.id.localeCompare(right.id))
+      .flatMap((message) => this.messageToSegments(message));
     if (segments.length === 0) {
       return [];
     }
 
+    const titleText = `Conversation: ${conversation.title.trim() || "Untitled conversation"}`;
+    const titleTokens = this.tokenCounter.count(titleText);
     const draftChunks: Segment[][] = [];
     let current: Segment[] = [];
-    let currentTokens = 0;
+    let currentTokens = titleTokens;
 
     for (const segment of segments) {
-      const wouldExceedTarget = currentTokens > 0 && currentTokens + segment.tokenCount > this.config.targetTokens;
+      const wouldExceedTarget = current.length > 0 && currentTokens + segment.tokenCount > this.config.targetTokens;
 
-      if (wouldExceedTarget && currentTokens >= this.config.minChunkTokens) {
+      if (wouldExceedTarget && currentTokens >= this.config.minChunkTokens + titleTokens) {
         draftChunks.push(current);
         current = this.overlapSegments(current);
-        currentTokens = sumTokens(current);
+        currentTokens = titleTokens + sumTokens(current);
       }
 
       current.push(segment);
@@ -82,7 +87,7 @@ export class ChunkService {
     const mergedChunks = this.mergeTinyFinalChunk(draftChunks);
 
     return mergedChunks.map((chunkSegments, chunkIndex) => {
-      const text = chunkSegments.map((segment) => segment.text).join("\n\n").trim();
+      const text = [titleText, ...chunkSegments.map((segment) => segment.text)].join("\n\n").trim();
       const contentHash = stableHash(text);
       const first = chunkSegments[0];
       const last = chunkSegments[chunkSegments.length - 1];
@@ -120,23 +125,89 @@ export class ChunkService {
       ];
     }
 
-    // TODO: Replace this approximate tokenizer with a model-aware tokenizer before embeddings ship.
-    const words = message.content.split(/\s+/).filter(Boolean);
-    const wordsPerSegment = Math.max(1, Math.floor(words.length * (this.config.targetTokens / tokenCount)));
-    const segments: Segment[] = [];
-
-    for (let start = 0; start < words.length; start += wordsPerSegment) {
-      const text = `${rolePrefix}${words.slice(start, start + wordsPerSegment).join(" ")}`.trim();
-      segments.push({
+    return this.splitLongMessage(message.content)
+      .map((text) => `${rolePrefix}${text}`.trim())
+      .filter((text) => text.length > rolePrefix.trim().length)
+      .map((text) => ({
         messageId: message.id,
         role: message.role,
         text,
         tokenCount: this.tokenCounter.count(text),
         orderIndex: message.orderIndex
-      });
+      }));
+  }
+
+  private splitLongMessage(content: string): string[] {
+    const paragraphs = content
+      .split(/\n{2,}/)
+      .map((paragraph) => paragraph.trim())
+      .filter(Boolean);
+    const paragraphChunks = this.packPieces(paragraphs.length > 0 ? paragraphs : [content.trim()]);
+
+    return paragraphChunks.flatMap((paragraph) => {
+      if (this.tokenCounter.count(paragraph) <= this.config.targetTokens) {
+        return [paragraph];
+      }
+
+      const sentences = paragraph
+        .match(/[^.!?]+[.!?]+|[^.!?]+$/g)
+        ?.map((sentence) => sentence.trim())
+        .filter(Boolean) ?? [paragraph];
+
+      return this.packPieces(sentences).flatMap((sentence) =>
+        this.tokenCounter.count(sentence) <= this.config.targetTokens ? [sentence] : this.splitWords(sentence)
+      );
+    });
+  }
+
+  private packPieces(pieces: string[]): string[] {
+    const chunks: string[] = [];
+    let current: string[] = [];
+    let currentTokens = 0;
+
+    for (const piece of pieces) {
+      const pieceTokens = this.tokenCounter.count(piece);
+      const wouldExceedTarget = current.length > 0 && currentTokens + pieceTokens > this.config.targetTokens;
+      if (wouldExceedTarget) {
+        chunks.push(current.join("\n\n"));
+        current = [];
+        currentTokens = 0;
+      }
+
+      current.push(piece);
+      currentTokens += pieceTokens;
     }
 
-    return segments;
+    if (current.length > 0) {
+      chunks.push(current.join("\n\n"));
+    }
+
+    return chunks;
+  }
+
+  private splitWords(text: string): string[] {
+    const words = text.split(/\s+/).filter(Boolean);
+    const chunks: string[] = [];
+    let current: string[] = [];
+    let currentTokens = 0;
+
+    for (const word of words) {
+      const tokenCount = this.tokenCounter.count(word);
+      if (current.length > 0 && currentTokens + tokenCount > this.config.targetTokens) {
+        chunks.push(current.join(" "));
+        current = [];
+        currentTokens = 0;
+      }
+
+      current.push(word);
+      currentTokens += tokenCount;
+    }
+
+    if (current.length > 0) {
+      chunks.push(current.join(" "));
+    }
+
+    return chunks;
   }
 
   private overlapSegments(segments: Segment[]): Segment[] {

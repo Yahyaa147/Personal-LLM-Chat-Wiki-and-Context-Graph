@@ -80,6 +80,24 @@ class MockRagProvider implements RagAiProvider {
       };
     }
 
+    if (prompt.includes("You rerank RAG candidates")) {
+      const chunkIds = [...new Set([...prompt.matchAll(/"chunkId":\s*"([^"]+)"/g)].map((match) => match[1]))];
+      return {
+        text: JSON.stringify({
+          candidates: chunkIds.map((chunkId, index) => ({
+            chunkId,
+            relevance: Math.max(0.1, 1 - index * 0.08),
+            reason: index === 0 ? "Closest mock candidate." : "Related mock candidate."
+          }))
+        }),
+        usage: {
+          inputTokens: Math.ceil(prompt.length / 4),
+          outputTokens: 20 + chunkIds.length * 10,
+          totalTokens: Math.ceil(prompt.length / 4) + 20 + chunkIds.length * 10
+        }
+      };
+    }
+
     const sourceIds = [...prompt.matchAll(/\[S(\d+)\]/g)].map((match) => Number(match[1]));
     const uniqueSourceIds = [...new Set(sourceIds)].slice(0, 3);
     const citations = uniqueSourceIds.length > 0 ? uniqueSourceIds.map((id) => `[S${id}]`).join(" ") : "[S1]";

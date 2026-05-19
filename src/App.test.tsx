@@ -31,12 +31,14 @@ vi.mock("./lib/settings", () => ({
   DEFAULT_APP_SETTINGS: {
     theme: "system",
     ragAnswerModel: "gemini-3.1-flash-lite",
+    ragRerankMode: "local",
     hasGeminiApiKey: false
   },
   applyThemePreference: vi.fn(() => () => undefined),
   loadAppSettings: vi.fn(async () => ({
     theme: "system",
     ragAnswerModel: "gemini-3.1-flash-lite",
+    ragRerankMode: "local",
     hasGeminiApiKey: false
   })),
   loadLocalDataInfo: vi.fn(async () => ({

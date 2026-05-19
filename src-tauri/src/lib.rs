@@ -24,6 +24,8 @@ struct StoredAppSettings {
     theme: String,
     #[serde(default = "default_rag_answer_model")]
     rag_answer_model: String,
+    #[serde(default = "default_rag_rerank_mode")]
+    rag_rerank_mode: String,
     #[serde(default)]
     gemini_api_key: Option<String>,
 }
@@ -33,6 +35,7 @@ struct StoredAppSettings {
 struct SaveAppSettingsInput {
     theme: Option<String>,
     rag_answer_model: Option<String>,
+    rag_rerank_mode: Option<String>,
     gemini_api_key: Option<String>,
     #[serde(default)]
     clear_gemini_api_key: bool,
@@ -43,6 +46,7 @@ struct SaveAppSettingsInput {
 struct PublicAppSettings {
     theme: String,
     rag_answer_model: String,
+    rag_rerank_mode: String,
     has_gemini_api_key: bool,
 }
 
@@ -102,6 +106,10 @@ fn save_app_settings(
 
     if let Some(model) = settings.rag_answer_model {
         stored.rag_answer_model = model;
+    }
+
+    if let Some(mode) = settings.rag_rerank_mode {
+        stored.rag_rerank_mode = mode;
     }
 
     if settings.clear_gemini_api_key {
@@ -414,6 +422,7 @@ fn default_settings() -> StoredAppSettings {
     StoredAppSettings {
         theme: "system".to_string(),
         rag_answer_model: default_rag_answer_model(),
+        rag_rerank_mode: default_rag_rerank_mode(),
         gemini_api_key: None,
     }
 }
@@ -422,12 +431,17 @@ fn default_rag_answer_model() -> String {
     DEFAULT_RAG_ANSWER_MODEL.to_string()
 }
 
+fn default_rag_rerank_mode() -> String {
+    "local".to_string()
+}
+
 fn normalize_settings(mut settings: StoredAppSettings) -> StoredAppSettings {
     if !matches!(settings.theme.as_str(), "light" | "dark" | "system") {
         settings.theme = "system".to_string();
     }
 
     settings.rag_answer_model = normalize_rag_answer_model(&settings.rag_answer_model);
+    settings.rag_rerank_mode = normalize_rag_rerank_mode(&settings.rag_rerank_mode);
     settings.gemini_api_key = settings.gemini_api_key.and_then(|api_key| {
         let trimmed = api_key.trim().to_string();
         if trimmed.is_empty() {
@@ -448,10 +462,18 @@ fn normalize_rag_answer_model(model: &str) -> String {
     }
 }
 
+fn normalize_rag_rerank_mode(mode: &str) -> String {
+    match mode {
+        "local" | "gemini" => mode.to_string(),
+        _ => default_rag_rerank_mode(),
+    }
+}
+
 fn public_settings(settings: &StoredAppSettings) -> PublicAppSettings {
     PublicAppSettings {
         theme: settings.theme.clone(),
         rag_answer_model: settings.rag_answer_model.clone(),
+        rag_rerank_mode: settings.rag_rerank_mode.clone(),
         has_gemini_api_key: settings.gemini_api_key.is_some(),
     }
 }

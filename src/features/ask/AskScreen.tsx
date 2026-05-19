@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusPill } from "../../components/StatusPill";
 import type { AppStorage } from "../../lib/database";
+import { getErrorMessage } from "../../lib/errorMessage";
 import { formatDate, roleLabel } from "../../lib/format";
 import type { RagAnswer, RagIndexProgress, RagIndexReceipt, RagIndexStatus, RagSource } from "../../lib/types";
 
@@ -29,7 +30,7 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
     try {
       setStatus(await storage.getRagIndexStatus());
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load the RAG index status.");
+      setError(getErrorMessage(loadError, "Could not load the RAG index status."));
     } finally {
       setIsLoadingStatus(false);
     }
@@ -50,7 +51,7 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
       setReceipt(nextReceipt);
       setStatus(await storage.getRagIndexStatus());
     } catch (indexError) {
-      setError(indexError instanceof Error ? indexError.message : "Could not build the RAG index.");
+      setError(getErrorMessage(indexError, "Could not build the RAG index."));
     } finally {
       setIsIndexing(false);
     }
@@ -69,7 +70,7 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
     try {
       setAnswer(await storage.askArchive(trimmed));
     } catch (askError) {
-      setError(askError instanceof Error ? askError.message : "Could not ask the archive.");
+      setError(getErrorMessage(askError, "Could not ask the archive."));
     } finally {
       setIsAsking(false);
     }
@@ -263,12 +264,20 @@ function AnswerEvidence({ answer }: { answer: RagAnswer }) {
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <EvidenceMetric label="Provider" value={answer.provider} detail={answer.model} />
           <EvidenceMetric label="Chunks Searched" value={diagnostics.chunksSearched.toLocaleString()} />
+          <EvidenceMetric label="Candidates" value={(diagnostics.candidateCount ?? 0).toLocaleString()} />
+          <EvidenceMetric label="Rejected" value={(diagnostics.rejectedCandidateCount ?? 0).toLocaleString()} />
+          <EvidenceMetric label="Reranker" value={diagnostics.rerankModeUsed === "gemini" ? "Gemini" : "Local"} />
           <EvidenceMetric label="Usage Source" value={formatUsageType(diagnostics.usageType)} />
           <EvidenceMetric label="Tokens" value={formatTokenUsage(answer.usage)} />
           <EvidenceMetric label="Valid Citations" value={citationQuality.citedSourceNumbers.length.toLocaleString()} />
           <EvidenceMetric label="Invalid Citations" value={citationQuality.invalidCitations.length.toLocaleString()} />
           <EvidenceMetric label="Uncited Claims" value={citationQuality.uncitedClaimCount.toLocaleString()} />
         </div>
+        {diagnostics.rerankFallbackReason ? (
+          <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-900">
+            Reranker fallback: {diagnostics.rerankFallbackReason}
+          </p>
+        ) : null}
         {hasClaimAudit ? (
           <div className="mt-4">
             <button
@@ -387,11 +396,19 @@ function SourceCard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill>{roleLabel(source.role)}</StatusPill>
-          <StatusPill>{Math.round(source.score * 100)}% match</StatusPill>
+          <StatusPill>{formatScore(source.score)} match</StatusPill>
           {source.date ? <span className="text-xs text-slate-500">{formatDate(source.date)}</span> : null}
         </div>
       </div>
       <p className="mt-3 text-sm leading-6 text-slate-700">{source.snippet}</p>
+      <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium text-slate-600">
+        <span>Vector {formatScore(source.vectorScore)}</span>
+        <span>Keyword {formatScore(source.keywordScore)}</span>
+        <span>Rerank {formatScore(source.rerankScore)}</span>
+        {source.exactMatch ? <span>Exact match</span> : null}
+        {source.titleMatch ? <span>Title match</span> : null}
+      </div>
+      {source.rerankReason ? <p className="mt-2 text-xs leading-5 text-slate-500">{source.rerankReason}</p> : null}
       <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
         Open source <ArrowRight size={13} aria-hidden="true" />
       </span>
