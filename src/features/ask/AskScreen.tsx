@@ -202,6 +202,7 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
 
 function AnswerEvidence({ answer }: { answer: RagAnswer }) {
   const diagnostics = answer.diagnostics;
+  const citationQuality = diagnostics.citationQuality;
 
   return (
     <div className="mt-5 rounded-lg border border-line bg-slate-50 p-4">
@@ -225,6 +226,46 @@ function AnswerEvidence({ answer }: { answer: RagAnswer }) {
         <EvidenceMetric label="Sources Used" value={diagnostics.sourcesReturned.toLocaleString()} />
         <EvidenceMetric label="Top Score" value={formatScore(diagnostics.topScore)} />
         <EvidenceMetric label="Tokens" value={formatTokenUsage(answer.usage)} />
+      </div>
+
+      <div className="mt-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Citation Quality</p>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <EvidenceMetric
+            label="Citation Status"
+            value={citationQuality.status}
+            tone={
+              citationQuality.status === "pass"
+                ? "good"
+                : citationQuality.status === "warning"
+                  ? "warn"
+                  : "bad"
+            }
+          />
+          <EvidenceMetric label="Valid Citations" value={citationQuality.citedSourceNumbers.length.toLocaleString()} />
+          <EvidenceMetric label="Invalid Citations" value={citationQuality.invalidCitations.length.toLocaleString()} />
+          <EvidenceMetric label="Uncited Claims" value={citationQuality.uncitedClaimCount.toLocaleString()} />
+        </div>
+        <div className="mt-2 rounded-md border border-line bg-white px-3 py-2 text-sm leading-6 text-slate-700">
+          {citationQuality.status === "pass" ? (
+            <p>All cited source IDs map to returned source cards.</p>
+          ) : (
+            <ul className="space-y-1">
+              {citationQuality.invalidCitations.length > 0 ? (
+                <li>Invalid citations: {citationQuality.invalidCitations.join(", ")}</li>
+              ) : null}
+              {citationQuality.uncitedClaimCount > 0 ? (
+                <li>
+                  {citationQuality.uncitedClaimCount.toLocaleString()} of{" "}
+                  {citationQuality.checkedSentenceCount.toLocaleString()} checked claims lack a valid citation.
+                </li>
+              ) : null}
+              {citationQuality.uncitedSourceNumbers.length > 0 ? (
+                <li>Returned but not cited: {formatSourceNumbers(citationQuality.uncitedSourceNumbers)}</li>
+              ) : null}
+            </ul>
+          )}
+        </div>
       </div>
 
       {diagnostics.topScores.length > 0 ? (
@@ -259,7 +300,7 @@ function EvidenceMetric({
   label: string;
   value: string;
   detail?: string;
-  tone?: "neutral" | "good" | "warn";
+  tone?: "neutral" | "good" | "warn" | "bad";
 }) {
   return (
     <div className="rounded-lg border border-line bg-white p-3">
@@ -270,7 +311,9 @@ function EvidenceMetric({
             ? "mt-1 text-lg font-semibold text-emerald-700"
             : tone === "warn"
               ? "mt-1 text-lg font-semibold text-amber-700"
-              : "mt-1 text-lg font-semibold text-slate-950"
+              : tone === "bad"
+                ? "mt-1 text-lg font-semibold text-red-700"
+                : "mt-1 text-lg font-semibold text-slate-950"
         }
       >
         {value}
@@ -331,4 +374,8 @@ function formatTokenUsage(usage?: RagAnswer["usage"]): string {
 
   const total = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
   return total > 0 ? total.toLocaleString() : "Unavailable";
+}
+
+function formatSourceNumbers(sourceNumbers: number[]): string {
+  return sourceNumbers.map((sourceNumber) => `[S${sourceNumber}]`).join(", ");
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MemoryContextGraphRepository } from "../db/memoryRepository";
 import type { RagAiProvider, RagGenerateResult } from "./ragProvider";
-import { RagService, buildGroundedPrompt, cosineSimilarity, rankChunks } from "./ragService";
+import { RagService, buildGroundedPrompt, checkCitationQuality, cosineSimilarity, rankChunks } from "./ragService";
 
 describe("RagService utilities", () => {
   it("ranks chunks by cosine similarity", () => {
@@ -65,6 +65,69 @@ describe("RagService utilities", () => {
     expect(prompt).toContain("[S1]");
     expect(prompt).toContain("What was decided?");
     expect(prompt).toContain("Use Gemini for demo-safe RAG.");
+  });
+
+  it("passes when citations map to returned sources", () => {
+    expect(checkCitationQuality("Use Gemini for demo-safe RAG. [S1]", [sourceFixture(1)], "answered")).toMatchObject({
+      status: "pass",
+      citedSourceNumbers: [1],
+      invalidCitations: [],
+      uncitedClaimCount: 0
+    });
+  });
+
+  it("fails when an answer cites a source that was not returned", () => {
+    expect(checkCitationQuality("Use Gemini for demo-safe RAG. [S99]", [sourceFixture(1)], "answered")).toMatchObject({
+      status: "fail",
+      citedSourceNumbers: [],
+      invalidCitations: ["[S99]"],
+      uncitedClaimCount: 1
+    });
+  });
+
+  it("fails when returned sources exist but the answer has no citations", () => {
+    expect(checkCitationQuality("Use Gemini for demo-safe RAG.", [sourceFixture(1)], "answered")).toMatchObject({
+      status: "fail",
+      citedSourceNumbers: [],
+      uncitedSourceNumbers: [1],
+      uncitedClaimCount: 1
+    });
+  });
+
+  it("warns when one answer claim has no citation", () => {
+    expect(
+      checkCitationQuality(
+        "Use Gemini for demo-safe RAG. [S1] Manual indexing avoids surprise API calls.",
+        [sourceFixture(1)],
+        "answered"
+      )
+    ).toMatchObject({
+      status: "warning",
+      citedSourceNumbers: [1],
+      uncitedClaimCount: 1,
+      checkedSentenceCount: 2
+    });
+  });
+
+  it("reports returned sources that were not cited", () => {
+    expect(
+      checkCitationQuality("Use Gemini for demo-safe RAG. [S1]", [sourceFixture(1), sourceFixture(2)], "answered")
+    ).toMatchObject({
+      status: "warning",
+      citedSourceNumbers: [1],
+      uncitedSourceNumbers: [2]
+    });
+  });
+
+  it("does not warn on insufficient-context answers", () => {
+    expect(checkCitationQuality("I do not have enough context.", [], "insufficient_context")).toEqual({
+      status: "pass",
+      citedSourceNumbers: [],
+      invalidCitations: [],
+      uncitedSourceNumbers: [],
+      uncitedClaimCount: 0,
+      checkedSentenceCount: 0
+    });
   });
 });
 
@@ -226,4 +289,19 @@ async function buildRepository() {
     }
   ]);
   return repository;
+}
+
+function sourceFixture(sourceNumber: number) {
+  return {
+    id: `S${sourceNumber}`,
+    sourceNumber,
+    chunkId: `chunk-${sourceNumber}`,
+    conversationId: `conv-${sourceNumber}`,
+    conversationTitle: `Source ${sourceNumber}`,
+    messageId: `msg-${sourceNumber}`,
+    role: "assistant" as const,
+    snippet: "Use Gemini.",
+    text: "Use Gemini for demo-safe RAG.",
+    score: 0.9
+  };
 }

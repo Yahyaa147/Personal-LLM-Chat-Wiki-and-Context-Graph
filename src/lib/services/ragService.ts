@@ -3,6 +3,7 @@ import type { ContextGraphRepository, RagEmbeddedChunk } from "../db/types";
 import { loadAppSettings } from "../settings";
 import type {
   ChunkEmbeddingRecord,
+  CitationQuality,
   RagAnswer,
   RagAnswerModel,
   RagAnswerDiagnostics,
@@ -151,6 +152,7 @@ export class RagService {
     const answer = generated.text.trim();
     const status = answer ? "answered" : "insufficient_context";
     const usage = generated.usage ?? estimateUsage(prompt, answer);
+    const citationQuality = checkCitationQuality(answer, sources, status);
 
     return {
       question: trimmed,
@@ -164,7 +166,8 @@ export class RagService {
       diagnostics: {
         ...retrieval.diagnostics,
         hasEnoughEvidence: status === "answered" && sources.length > 0,
-        usageType: generated.usage ? "provider" : "estimated"
+        usageType: generated.usage ? "provider" : "estimated",
+        citationQuality
       }
     };
   }
@@ -197,7 +200,8 @@ export class RagService {
           conversationTitle: source.conversationTitle,
           chunkId: source.chunkId
         })),
-        usageType: "unavailable"
+        usageType: "unavailable",
+        citationQuality: emptyCitationQuality()
       }
     };
   }
@@ -224,8 +228,87 @@ function emptyDiagnostics(): RagAnswerDiagnostics {
     sourcesReturned: 0,
     hasEnoughEvidence: false,
     topScores: [],
-    usageType: "unavailable"
+    usageType: "unavailable",
+    citationQuality: emptyCitationQuality()
   };
+}
+
+function emptyCitationQuality(): CitationQuality {
+  return {
+    status: "pass",
+    citedSourceNumbers: [],
+    invalidCitations: [],
+    uncitedSourceNumbers: [],
+    uncitedClaimCount: 0,
+    checkedSentenceCount: 0
+  };
+}
+
+export function checkCitationQuality(
+  answer: string,
+  sources: RagSource[],
+  status: RagAnswer["status"]
+): CitationQuality {
+  if (status !== "answered" || sources.length === 0) {
+    return emptyCitationQuality();
+  }
+
+  const availableSourceNumbers = new Set(sources.map((source) => source.sourceNumber));
+  const citedSourceNumbers = new Set<number>();
+  const invalidCitations = new Set<string>();
+
+  for (const match of answer.matchAll(/\[S(\d+)\]/gi)) {
+    const sourceNumber = Number(match[1]);
+    if (availableSourceNumbers.has(sourceNumber)) {
+      citedSourceNumbers.add(sourceNumber);
+    } else {
+      invalidCitations.add(match[0]);
+    }
+  }
+
+  const uncitedSourceNumbers = sources
+    .map((source) => source.sourceNumber)
+    .filter((sourceNumber) => !citedSourceNumbers.has(sourceNumber));
+  const sentences = splitAnswerSentences(answer).filter(isSubstantiveSentence);
+  const uncitedClaimCount = sentences.filter((sentence) => !hasValidCitation(sentence, availableSourceNumbers)).length;
+
+  let citationStatus: CitationQuality["status"] = "pass";
+  if (invalidCitations.size > 0 || citedSourceNumbers.size === 0) {
+    citationStatus = "fail";
+  } else if (uncitedClaimCount > 0 || uncitedSourceNumbers.length > 0) {
+    citationStatus = "warning";
+  }
+
+  return {
+    status: citationStatus,
+    citedSourceNumbers: [...citedSourceNumbers].sort((left, right) => left - right),
+    invalidCitations: [...invalidCitations],
+    uncitedSourceNumbers,
+    uncitedClaimCount,
+    checkedSentenceCount: sentences.length
+  };
+}
+
+function splitAnswerSentences(answer: string): string[] {
+  return answer
+    .replace(/\s+/g, " ")
+    .match(/[^.!?]+(?:[.!?]+|$)(?:\s*\[S\d+\])*/gi) ?? [];
+}
+
+function isSubstantiveSentence(sentence: string): boolean {
+  const withoutCitations = sentence.replace(/\[S\d+\]/gi, "").trim();
+  const wordCount = withoutCitations.split(/\s+/).filter(Boolean).length;
+  return /[a-z]/i.test(withoutCitations) && wordCount >= 4;
+}
+
+function hasValidCitation(sentence: string, availableSourceNumbers: Set<number>): boolean {
+  for (const match of sentence.matchAll(/\[S(\d+)\]/gi)) {
+    if (availableSourceNumbers.has(Number(match[1]))) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function estimateUsage(prompt: string, answer: string): RagAnswer["usage"] {

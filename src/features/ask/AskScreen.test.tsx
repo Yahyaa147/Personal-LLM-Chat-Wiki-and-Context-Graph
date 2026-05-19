@@ -85,7 +85,15 @@ describe("AskScreen", () => {
               chunkId: "chunk-1"
             }
           ],
-          usageType: "provider"
+          usageType: "provider",
+          citationQuality: {
+            status: "pass",
+            citedSourceNumbers: [1],
+            invalidCitations: [],
+            uncitedSourceNumbers: [],
+            uncitedClaimCount: 0,
+            checkedSentenceCount: 1
+          }
         },
         sources: [
           {
@@ -118,6 +126,9 @@ describe("AskScreen", () => {
 
     expect(await screen.findByText("Use Gemini. [S1]")).toBeInTheDocument();
     expect(screen.getByText("Answer Evidence")).toBeInTheDocument();
+    expect(screen.getByText("Citation Quality")).toBeInTheDocument();
+    expect(screen.getByText("pass")).toBeInTheDocument();
+    expect(screen.getByText("All cited source IDs map to returned source cards.")).toBeInTheDocument();
     expect(screen.getByText("Provider usage")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getAllByText("95%").length).toBeGreaterThan(0);
@@ -152,7 +163,15 @@ describe("AskScreen", () => {
           sourcesReturned: 0,
           hasEnoughEvidence: false,
           topScores: [],
-          usageType: "unavailable"
+          usageType: "unavailable",
+          citationQuality: {
+            status: "pass",
+            citedSourceNumbers: [],
+            invalidCitations: [],
+            uncitedSourceNumbers: [],
+            uncitedClaimCount: 0,
+            checkedSentenceCount: 0
+          }
         },
         sources: []
       })
@@ -169,5 +188,79 @@ describe("AskScreen", () => {
     expect(screen.getByText("Insufficient")).toBeInTheDocument();
     expect(screen.getByText("Usage unavailable")).toBeInTheDocument();
     expect(screen.getByText("No source chunks were strong enough to cite.")).toBeInTheDocument();
+  });
+
+  it("renders citation quality warnings for invalid citations and uncited claims", async () => {
+    const storage = {
+      getRagIndexStatus: vi.fn().mockResolvedValue({
+        provider: "Gemini",
+        embeddingModel: "gemini-embedding-001",
+        answerModel: "gemini-2.5-flash-lite",
+        hasApiKey: true,
+        totalChunks: 1,
+        embeddedChunks: 1,
+        missingChunks: 0,
+        staleChunks: 0,
+        ready: true
+      }),
+      askArchive: vi.fn().mockResolvedValue({
+        question: "What provider?",
+        answer: "Use Gemini for the demo. [S99] Manual indexing avoids surprise API calls.",
+        status: "answered",
+        provider: "Gemini",
+        model: "gemini-2.5-flash-lite",
+        generatedAt: "2024-01-01T00:00:02.000Z",
+        diagnostics: {
+          chunksSearched: 1,
+          sourcesReturned: 1,
+          hasEnoughEvidence: true,
+          topScore: 0.91,
+          topScores: [
+            {
+              sourceNumber: 1,
+              score: 0.91,
+              conversationTitle: "RAG planning",
+              chunkId: "chunk-1"
+            }
+          ],
+          usageType: "estimated",
+          citationQuality: {
+            status: "fail",
+            citedSourceNumbers: [],
+            invalidCitations: ["[S99]"],
+            uncitedSourceNumbers: [1],
+            uncitedClaimCount: 2,
+            checkedSentenceCount: 2
+          }
+        },
+        sources: [
+          {
+            id: "S1",
+            sourceNumber: 1,
+            chunkId: "chunk-1",
+            conversationId: "conv-1",
+            conversationTitle: "RAG planning",
+            messageId: "msg-1",
+            role: "assistant",
+            snippet: "Use Gemini.",
+            text: "Use Gemini.",
+            score: 0.91
+          }
+        ]
+      })
+    } as unknown as AppStorage;
+
+    render(<AskScreen storage={storage} onOpenConversation={vi.fn()} />);
+
+    fireEvent.change(await screen.findByPlaceholderText(/Ask what your archive says/i), {
+      target: { value: "What provider?" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByText("Citation Quality")).toBeInTheDocument();
+    expect(screen.getByText("fail")).toBeInTheDocument();
+    expect(screen.getByText("Invalid citations: [S99]")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 checked claims lack a valid citation.")).toBeInTheDocument();
+    expect(screen.getByText("Returned but not cited: [S1]")).toBeInTheDocument();
   });
 });

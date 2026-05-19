@@ -200,6 +200,15 @@ export type RagSource = {
 
 export type SemanticSearchResult = RagSource;
 
+export type CitationQuality = {
+  status: "pass" | "warning" | "fail";
+  citedSourceNumbers: number[];
+  invalidCitations: string[];
+  uncitedSourceNumbers: number[];
+  uncitedClaimCount: number;
+  checkedSentenceCount: number;
+};
+
 export type RagAnswerDiagnostics = {
   chunksSearched: number;
   sourcesReturned: number;
@@ -212,6 +221,7 @@ export type RagAnswerDiagnostics = {
     chunkId: string;
   }[];
   usageType: "provider" | "estimated" | "unavailable";
+  citationQuality: CitationQuality;
 };
 
 export type RagAnswer = {
