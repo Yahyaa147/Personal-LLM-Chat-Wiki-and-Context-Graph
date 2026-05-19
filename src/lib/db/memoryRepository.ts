@@ -2,6 +2,7 @@ import { createPreview } from "../parsers/claudeParser";
 import type {
   ArchiveStats,
   ChunkEmbeddingRecord,
+  ConversationGraphLabel,
   ConversationDetail,
   ConversationSummary,
   ImportSummary,
@@ -32,6 +33,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
   private messages: MessageRecordInput[] = [];
   private chunks: ChunkRecordInput[] = [];
   private chunkEmbeddings: ChunkEmbeddingRecord[] = [];
+  private graphLabels: ConversationGraphLabel[] = [];
   private processingJobs: ProcessingJobInput[] = [];
 
   constructor(private readonly storageKey?: string) {}
@@ -53,6 +55,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
         messages?: MessageRecordInput[];
         chunks?: ChunkRecordInput[];
         chunkEmbeddings?: ChunkEmbeddingRecord[];
+        graphLabels?: ConversationGraphLabel[];
         processingJobs?: ProcessingJobInput[];
       };
       this.sourceImports = parsed.sourceImports ?? [];
@@ -60,6 +63,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       this.messages = parsed.messages ?? [];
       this.chunks = parsed.chunks ?? [];
       this.chunkEmbeddings = parsed.chunkEmbeddings ?? [];
+      this.graphLabels = parsed.graphLabels ?? [];
       this.processingJobs = parsed.processingJobs ?? [];
     } catch {
       this.sourceImports = [];
@@ -67,6 +71,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       this.messages = [];
       this.chunks = [];
       this.chunkEmbeddings = [];
+      this.graphLabels = [];
       this.processingJobs = [];
     }
   }
@@ -78,6 +83,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       messages: [...this.messages],
       chunks: [...this.chunks],
       chunkEmbeddings: [...this.chunkEmbeddings],
+      graphLabels: [...this.graphLabels],
       processingJobs: [...this.processingJobs]
     };
 
@@ -89,6 +95,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       this.messages = snapshot.messages;
       this.chunks = snapshot.chunks;
       this.chunkEmbeddings = snapshot.chunkEmbeddings;
+      this.graphLabels = snapshot.graphLabels;
       this.processingJobs = snapshot.processingJobs;
       this.persist();
       throw error;
@@ -575,6 +582,23 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
       });
   }
 
+  async getConversationGraphLabels(
+    fingerprint: string,
+    provider: ChunkEmbeddingRecord["provider"],
+    model: ConversationGraphLabel["model"]
+  ): Promise<ConversationGraphLabel[]> {
+    return this.graphLabels
+      .filter((label) => label.fingerprint === fingerprint && label.provider === provider && label.model === model)
+      .sort((left, right) => left.communityId.localeCompare(right.communityId));
+  }
+
+  async saveConversationGraphLabels(records: ConversationGraphLabel[]): Promise<void> {
+    const incomingKeys = new Set(records.map(graphLabelKey));
+    this.graphLabels = this.graphLabels.filter((label) => !incomingKeys.has(graphLabelKey(label)));
+    this.graphLabels.push(...records);
+    this.persist();
+  }
+
   getChunkCount(): number {
     return this.chunks.length;
   }
@@ -686,6 +710,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
         messages: this.messages,
         chunks: this.chunks,
         chunkEmbeddings: this.chunkEmbeddings,
+        graphLabels: this.graphLabels,
         processingJobs: this.processingJobs
       })
     );
@@ -744,6 +769,10 @@ function countBy<T>(items: T[], getKey: (item: T) => string): Map<string, number
 
 function statsRole(role: string): ArchiveStats["messagesByRole"][number]["role"] {
   return role === "user" || role === "assistant" ? role : "other";
+}
+
+function graphLabelKey(label: ConversationGraphLabel): string {
+  return `${label.fingerprint}\u001f${label.provider}\u001f${label.model}\u001f${label.communityId}`;
 }
 
 function sortDate(value?: string): number {

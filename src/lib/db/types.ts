@@ -2,6 +2,7 @@ import type {
   ChatSource,
   ArchiveStats,
   ChunkEmbeddingRecord,
+  ConversationGraphLabel,
   ConversationDetail,
   ConversationSummary,
   ImportSummary,
@@ -127,4 +128,10 @@ export interface ContextGraphRepository {
   listChunksNeedingEmbedding(provider: ChunkEmbeddingRecord["provider"], model: string, limit: number): Promise<RagChunkForEmbedding[]>;
   saveChunkEmbeddings(records: ChunkEmbeddingRecord[]): Promise<void>;
   listEmbeddedChunks(provider: ChunkEmbeddingRecord["provider"], model: string): Promise<RagEmbeddedChunk[]>;
+  getConversationGraphLabels(
+    fingerprint: string,
+    provider: ChunkEmbeddingRecord["provider"],
+    model: ConversationGraphLabel["model"]
+  ): Promise<ConversationGraphLabel[]>;
+  saveConversationGraphLabels(records: ConversationGraphLabel[]): Promise<void>;
 }

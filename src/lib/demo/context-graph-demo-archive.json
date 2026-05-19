@@ -1,0 +1,1922 @@
+[
+  {
+    "uuid": "demo-manual-rag-index",
+    "name": "Manual RAG index decision",
+    "created_at": "2026-05-01T09:00:00Z",
+    "updated_at": "2026-05-01T09:18:00Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-manual-rag-index-1",
+        "sender": "human",
+        "text": "Should Context Graph automatically index every import for RAG?",
+        "created_at": "2026-05-01T09:00:00Z"
+      },
+      {
+        "uuid": "demo-manual-rag-index-2",
+        "sender": "assistant",
+        "text": "Use manual indexing with a visible Build RAG Index button. Manual indexing keeps demos predictable and avoids surprise Gemini API calls.",
+        "created_at": "2026-05-01T09:03:00Z"
+      },
+      {
+        "uuid": "demo-manual-rag-index-3",
+        "sender": "human",
+        "text": "What should the index status show before the user asks a question?",
+        "created_at": "2026-05-01T09:09:00Z"
+      },
+      {
+        "uuid": "demo-manual-rag-index-4",
+        "sender": "assistant",
+        "text": "Show total chunks, embedded chunks, missing chunks, stale chunks, provider status, and the last indexed time before Ask Archive is used.",
+        "created_at": "2026-05-01T09:18:00Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-gemini-safety",
+    "name": "Gemini free tier demo safety",
+    "created_at": "2026-05-02T11:00:00Z",
+    "updated_at": "2026-05-02T11:20:00Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-gemini-safety-1",
+        "sender": "human",
+        "text": "Can we test Gemini RAG with private Claude exports during the demo?",
+        "created_at": "2026-05-02T11:00:00Z"
+      },
+      {
+        "uuid": "demo-gemini-safety-2",
+        "sender": "assistant",
+        "text": "Use fake data for demos. Gemini free tier requests may be used to improve Google products, so private chats should not be sent unless paid project terms are acceptable.",
+        "created_at": "2026-05-02T11:05:00Z"
+      },
+      {
+        "uuid": "demo-gemini-safety-3",
+        "sender": "human",
+        "text": "Where should the Gemini API key live?",
+        "created_at": "2026-05-02T11:12:00Z"
+      },
+      {
+        "uuid": "demo-gemini-safety-4",
+        "sender": "assistant",
+        "text": "Store the Gemini API key locally through Tauri settings, return only hasGeminiApiKey to the UI, and never commit the plaintext key.",
+        "created_at": "2026-05-02T11:20:00Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-source-transparency",
+    "name": "Source transparency panel",
+    "created_at": "2026-05-03T14:00:00Z",
+    "updated_at": "2026-05-03T14:19:00Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-source-transparency-1",
+        "sender": "human",
+        "text": "How do we make RAG answers look defensible instead of vague?",
+        "created_at": "2026-05-03T14:00:00Z"
+      },
+      {
+        "uuid": "demo-source-transparency-2",
+        "sender": "assistant",
+        "text": "Add an Answer Evidence panel with provider, model, evidence status, chunks searched, sources used, top score, and token usage.",
+        "created_at": "2026-05-03T14:04:00Z"
+      },
+      {
+        "uuid": "demo-source-transparency-3",
+        "sender": "human",
+        "text": "What should the retrieval scores show?",
+        "created_at": "2026-05-03T14:11:00Z"
+      },
+      {
+        "uuid": "demo-source-transparency-4",
+        "sender": "assistant",
+        "text": "Show top retrieval scores as [S1], [S2], and [S3] rows with percentages, conversation titles, and chunk identifiers.",
+        "created_at": "2026-05-03T14:19:00Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-semantic-search-source-cards",
+    "name": "Semantic search and source cards",
+    "created_at": "2026-05-04T10:00:00Z",
+    "updated_at": "2026-05-04T10:22:00Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-semantic-search-source-cards-1",
+        "sender": "human",
+        "text": "How should search work now that we have embeddings?",
+        "created_at": "2026-05-04T10:00:00Z"
+      },
+      {
+        "uuid": "demo-semantic-search-source-cards-2",
+        "sender": "assistant",
+        "text": "Keep keyword search, add a Keyword and Semantic segmented control, and let semantic search rank indexed chunks by cosine similarity.",
+        "created_at": "2026-05-04T10:05:00Z"
+      },
+      {
+        "uuid": "demo-semantic-search-source-cards-3",
+        "sender": "human",
+        "text": "What should source cards include after Ask Archive answers?",
+        "created_at": "2026-05-04T10:14:00Z"
+      },
+      {
+        "uuid": "demo-semantic-search-source-cards-4",
+        "sender": "assistant",
+        "text": "Source cards should show conversation title, role, date, snippet, retrieval score, and open the original conversation message.",
+        "created_at": "2026-05-04T10:22:00Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-local-first-privacy",
+    "name": "Local-first privacy posture",
+    "created_at": "2026-05-05T16:00:00Z",
+    "updated_at": "2026-05-05T16:21:00Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-local-first-privacy-1",
+        "sender": "human",
+        "text": "What is the privacy story for Context Graph?",
+        "created_at": "2026-05-05T16:00:00Z"
+      },
+      {
+        "uuid": "demo-local-first-privacy-2",
+        "sender": "assistant",
+        "text": "Context Graph is local-first. Imports, normalized messages, chunks, favorites, and derived metadata stay in local SQLite unless the user manually sends chunks to a configured RAG provider.",
+        "created_at": "2026-05-05T16:06:00Z"
+      },
+      {
+        "uuid": "demo-local-first-privacy-3",
+        "sender": "human",
+        "text": "Does the app need login or cloud sync for the prototype?",
+        "created_at": "2026-05-05T16:13:00Z"
+      },
+      {
+        "uuid": "demo-local-first-privacy-4",
+        "sender": "assistant",
+        "text": "No login and no cloud sync are required for this local desktop prototype. The user controls import, delete, indexing, and API key settings.",
+        "created_at": "2026-05-05T16:21:00Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-day-checklist",
+    "name": "Demo day checklist",
+    "created_at": "2026-05-06T13:00:00Z",
+    "updated_at": "2026-05-06T13:24:00Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-day-checklist-1",
+        "sender": "human",
+        "text": "What is the clean demo path for my brother to show this project?",
+        "created_at": "2026-05-06T13:00:00Z"
+      },
+      {
+        "uuid": "demo-day-checklist-2",
+        "sender": "assistant",
+        "text": "Load Demo Archive, confirm the preview import, open Ask Archive, click Build RAG Index, and ask a prepared question.",
+        "created_at": "2026-05-06T13:07:00Z"
+      },
+      {
+        "uuid": "demo-day-checklist-3",
+        "sender": "human",
+        "text": "What prepared questions should work well with the fake archive?",
+        "created_at": "2026-05-06T13:16:00Z"
+      },
+      {
+        "uuid": "demo-day-checklist-4",
+        "sender": "assistant",
+        "text": "Ask: Why is indexing manual? What should we say about Gemini free tier? What evidence should every answer show? How do source cards help verify citations?",
+        "created_at": "2026-05-06T13:24:00Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-manual-indexing-cadence",
+    "name": "Manual indexing cadence",
+    "created_at": "2026-05-07T09:00:00.000Z",
+    "updated_at": "2026-05-07T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-manual-indexing-cadence-1",
+        "sender": "human",
+        "text": "How should we handle manual indexing in the demo archive?",
+        "created_at": "2026-05-07T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-manual-indexing-cadence-2",
+        "sender": "assistant",
+        "text": "Keep the Build RAG Index button explicit so demos stay predictable and the graph can show a clean before and after state.",
+        "created_at": "2026-05-07T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-manual-indexing-cadence-3",
+        "sender": "human",
+        "text": "What should the UI show for manual indexing?",
+        "created_at": "2026-05-07T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-manual-indexing-cadence-4",
+        "sender": "assistant",
+        "text": "Show total chunks, embedded chunks, stale chunks, and the last indexed time beside the action.",
+        "created_at": "2026-05-07T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-chunk-size-and-overlap",
+    "name": "Chunk size and overlap",
+    "created_at": "2026-05-07T10:15:00.000Z",
+    "updated_at": "2026-05-07T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-chunk-size-and-overlap-1",
+        "sender": "human",
+        "text": "How should we handle chunk size and overlap in the demo archive?",
+        "created_at": "2026-05-07T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-chunk-size-and-overlap-2",
+        "sender": "assistant",
+        "text": "Use moderate chunks with a small overlap so source cards stay readable and nearby details survive embedding.",
+        "created_at": "2026-05-07T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-chunk-size-and-overlap-3",
+        "sender": "human",
+        "text": "What should the UI show for chunk size and overlap?",
+        "created_at": "2026-05-07T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-chunk-size-and-overlap-4",
+        "sender": "assistant",
+        "text": "Expose chunk counts and keep the preview honest when a source is split into several pieces.",
+        "created_at": "2026-05-07T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-reindex-after-edits",
+    "name": "Reindex after edits",
+    "created_at": "2026-05-07T11:30:00.000Z",
+    "updated_at": "2026-05-07T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-reindex-after-edits-1",
+        "sender": "human",
+        "text": "How should we handle reindex after edits in the demo archive?",
+        "created_at": "2026-05-07T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-reindex-after-edits-2",
+        "sender": "assistant",
+        "text": "Mark changed conversations stale and let the user rebuild on demand instead of hiding drift.",
+        "created_at": "2026-05-07T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-reindex-after-edits-3",
+        "sender": "human",
+        "text": "What should the UI show for reindex after edits?",
+        "created_at": "2026-05-07T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-reindex-after-edits-4",
+        "sender": "assistant",
+        "text": "Highlight which conversations need refresh so retrieval never looks newer than the archive really is.",
+        "created_at": "2026-05-07T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-answer-evidence-panel",
+    "name": "Answer evidence panel",
+    "created_at": "2026-05-07T13:00:00.000Z",
+    "updated_at": "2026-05-07T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-answer-evidence-panel-1",
+        "sender": "human",
+        "text": "How should we handle answer evidence in the demo archive?",
+        "created_at": "2026-05-07T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-answer-evidence-panel-2",
+        "sender": "assistant",
+        "text": "Add a compact evidence panel with provider, model, chunk count, and token usage so answers feel traceable.",
+        "created_at": "2026-05-07T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-answer-evidence-panel-3",
+        "sender": "human",
+        "text": "What should the UI show for answer evidence?",
+        "created_at": "2026-05-07T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-answer-evidence-panel-4",
+        "sender": "assistant",
+        "text": "Put the top scores on the source cards so the answer can be verified at a glance.",
+        "created_at": "2026-05-07T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-source-card-ordering",
+    "name": "Source card ordering",
+    "created_at": "2026-05-07T14:15:00.000Z",
+    "updated_at": "2026-05-07T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-source-card-ordering-1",
+        "sender": "human",
+        "text": "How should we handle source card ordering in the demo archive?",
+        "created_at": "2026-05-07T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-source-card-ordering-2",
+        "sender": "assistant",
+        "text": "Sort by retrieval score, then keep conversation title and snippet visible so near matches are obvious.",
+        "created_at": "2026-05-07T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-source-card-ordering-3",
+        "sender": "human",
+        "text": "What should the UI show for source card ordering?",
+        "created_at": "2026-05-07T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-source-card-ordering-4",
+        "sender": "assistant",
+        "text": "Let two very similar cards sit next to each other; that helps the graph show cluster shape.",
+        "created_at": "2026-05-07T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-ask-archive-prompts",
+    "name": "Ask Archive prompts",
+    "created_at": "2026-05-07T15:30:00.000Z",
+    "updated_at": "2026-05-07T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-ask-archive-prompts-1",
+        "sender": "human",
+        "text": "How should we handle Ask Archive prompts in the demo archive?",
+        "created_at": "2026-05-07T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-ask-archive-prompts-2",
+        "sender": "assistant",
+        "text": "Seed the demo with a few questions that clearly light up indexing, sources, and retrieval.",
+        "created_at": "2026-05-07T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-ask-archive-prompts-3",
+        "sender": "human",
+        "text": "What should the UI show for Ask Archive prompts?",
+        "created_at": "2026-05-07T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-ask-archive-prompts-4",
+        "sender": "assistant",
+        "text": "Keep the prompts short enough that the score differences are easy to explain during a demo.",
+        "created_at": "2026-05-07T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-local-first-privacy-posture",
+    "name": "Local-first privacy controls",
+    "created_at": "2026-05-08T09:00:00.000Z",
+    "updated_at": "2026-05-08T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-local-first-privacy-posture-1",
+        "sender": "human",
+        "text": "How should we handle local-first privacy in the demo archive?",
+        "created_at": "2026-05-08T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-local-first-privacy-posture-2",
+        "sender": "assistant",
+        "text": "Treat imports, chunks, and notes as local only; the graph should not imply cloud sync by default.",
+        "created_at": "2026-05-08T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-local-first-privacy-posture-3",
+        "sender": "human",
+        "text": "What should the UI show for local-first privacy?",
+        "created_at": "2026-05-08T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-local-first-privacy-posture-4",
+        "sender": "assistant",
+        "text": "Make the privacy copy plain and keep it close to the import and settings surfaces.",
+        "created_at": "2026-05-08T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-gemini-key-storage",
+    "name": "Gemini key storage",
+    "created_at": "2026-05-08T10:15:00.000Z",
+    "updated_at": "2026-05-08T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-gemini-key-storage-1",
+        "sender": "human",
+        "text": "How should we handle Gemini key storage in the demo archive?",
+        "created_at": "2026-05-08T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-gemini-key-storage-2",
+        "sender": "assistant",
+        "text": "Store the key in local settings and only expose a boolean like hasGeminiApiKey to the UI.",
+        "created_at": "2026-05-08T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-gemini-key-storage-3",
+        "sender": "human",
+        "text": "What should the UI show for Gemini key storage?",
+        "created_at": "2026-05-08T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-gemini-key-storage-4",
+        "sender": "assistant",
+        "text": "Never echo the plaintext key back in logs, receipts, or archive records.",
+        "created_at": "2026-05-08T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-export-and-delete-controls",
+    "name": "Export and delete controls",
+    "created_at": "2026-05-08T11:30:00.000Z",
+    "updated_at": "2026-05-08T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-export-and-delete-controls-1",
+        "sender": "human",
+        "text": "How should we handle export and delete controls in the demo archive?",
+        "created_at": "2026-05-08T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-export-and-delete-controls-2",
+        "sender": "assistant",
+        "text": "Give the user a clean delete path and an export path so local ownership is obvious.",
+        "created_at": "2026-05-08T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-export-and-delete-controls-3",
+        "sender": "human",
+        "text": "What should the UI show for export and delete controls?",
+        "created_at": "2026-05-08T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-export-and-delete-controls-4",
+        "sender": "assistant",
+        "text": "Show what leaves the device and what stays behind before any provider call happens.",
+        "created_at": "2026-05-08T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-offline-demo-mode",
+    "name": "Offline demo mode",
+    "created_at": "2026-05-08T13:00:00.000Z",
+    "updated_at": "2026-05-08T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-offline-demo-mode-1",
+        "sender": "human",
+        "text": "How should we handle offline demo mode in the demo archive?",
+        "created_at": "2026-05-08T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-offline-demo-mode-2",
+        "sender": "assistant",
+        "text": "Keep the demo archive useful even with no provider configured so the app can still be explored offline.",
+        "created_at": "2026-05-08T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-offline-demo-mode-3",
+        "sender": "human",
+        "text": "What should the UI show for offline demo mode?",
+        "created_at": "2026-05-08T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-offline-demo-mode-4",
+        "sender": "assistant",
+        "text": "Use mock embeddings and prebuilt chunks for the sample path, not live network requests.",
+        "created_at": "2026-05-08T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-redacted-sample-data",
+    "name": "Redacted sample data",
+    "created_at": "2026-05-08T14:15:00.000Z",
+    "updated_at": "2026-05-08T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-redacted-sample-data-1",
+        "sender": "human",
+        "text": "How should we handle redacted sample data in the demo archive?",
+        "created_at": "2026-05-08T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-redacted-sample-data-2",
+        "sender": "assistant",
+        "text": "Use fake names, fake topics, and generic timestamps so the archive is safe to ship in the repo.",
+        "created_at": "2026-05-08T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-redacted-sample-data-3",
+        "sender": "human",
+        "text": "What should the UI show for redacted sample data?",
+        "created_at": "2026-05-08T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-redacted-sample-data-4",
+        "sender": "assistant",
+        "text": "Keep the sample lively without including anything that feels like a real private conversation.",
+        "created_at": "2026-05-08T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-no-login-prototype",
+    "name": "No-login prototype",
+    "created_at": "2026-05-08T15:30:00.000Z",
+    "updated_at": "2026-05-08T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-no-login-prototype-1",
+        "sender": "human",
+        "text": "How should we handle no-login prototype in the demo archive?",
+        "created_at": "2026-05-08T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-no-login-prototype-2",
+        "sender": "assistant",
+        "text": "Avoid login for the prototype; it makes the local-first story clearer and removes demo friction.",
+        "created_at": "2026-05-08T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-no-login-prototype-3",
+        "sender": "human",
+        "text": "What should the UI show for no-login prototype?",
+        "created_at": "2026-05-08T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-no-login-prototype-4",
+        "sender": "assistant",
+        "text": "Let import, search, and Ask Archive work from a fresh install without any account setup.",
+        "created_at": "2026-05-08T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-keyword-and-semantic-search",
+    "name": "Keyword and semantic search",
+    "created_at": "2026-05-09T09:00:00.000Z",
+    "updated_at": "2026-05-09T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-keyword-and-semantic-search-1",
+        "sender": "human",
+        "text": "How should we handle keyword and semantic search in the demo archive?",
+        "created_at": "2026-05-09T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-keyword-and-semantic-search-2",
+        "sender": "assistant",
+        "text": "Keep both modes: keyword for exact terms and semantic for intent and paraphrase.",
+        "created_at": "2026-05-09T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-keyword-and-semantic-search-3",
+        "sender": "human",
+        "text": "What should the UI show for keyword and semantic search?",
+        "created_at": "2026-05-09T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-keyword-and-semantic-search-4",
+        "sender": "assistant",
+        "text": "A segmented control is enough, as long as the selected mode is obvious.",
+        "created_at": "2026-05-09T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-similarity-scores-and-ranking",
+    "name": "Similarity scores and ranking",
+    "created_at": "2026-05-09T10:15:00.000Z",
+    "updated_at": "2026-05-09T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-similarity-scores-and-ranking-1",
+        "sender": "human",
+        "text": "How should we handle similarity scores in the demo archive?",
+        "created_at": "2026-05-09T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-similarity-scores-and-ranking-2",
+        "sender": "assistant",
+        "text": "Show scores as a relative ranking, not as fake precision, so users understand the list is approximate.",
+        "created_at": "2026-05-09T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-similarity-scores-and-ranking-3",
+        "sender": "human",
+        "text": "What should the UI show for similarity scores?",
+        "created_at": "2026-05-09T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-similarity-scores-and-ranking-4",
+        "sender": "assistant",
+        "text": "Surface the highest scoring chunks first and keep nearby titles visible for context.",
+        "created_at": "2026-05-09T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-query-reformulation",
+    "name": "Query reformulation",
+    "created_at": "2026-05-09T11:30:00.000Z",
+    "updated_at": "2026-05-09T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-query-reformulation-1",
+        "sender": "human",
+        "text": "How should we handle query reformulation in the demo archive?",
+        "created_at": "2026-05-09T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-query-reformulation-2",
+        "sender": "assistant",
+        "text": "When a query is vague, show a helpful rewrite suggestion instead of just a blank result.",
+        "created_at": "2026-05-09T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-query-reformulation-3",
+        "sender": "human",
+        "text": "What should the UI show for query reformulation?",
+        "created_at": "2026-05-09T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-query-reformulation-4",
+        "sender": "assistant",
+        "text": "That makes bridge conversations easier to find across clusters.",
+        "created_at": "2026-05-09T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-bridge-titles-and-bodies",
+    "name": "Bridge titles and bodies",
+    "created_at": "2026-05-09T13:00:00.000Z",
+    "updated_at": "2026-05-09T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-bridge-titles-and-bodies-1",
+        "sender": "human",
+        "text": "How should we handle titles and bodies in the demo archive?",
+        "created_at": "2026-05-09T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-bridge-titles-and-bodies-2",
+        "sender": "assistant",
+        "text": "Search should match both the title and the message body because the useful clue may live in either place.",
+        "created_at": "2026-05-09T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-bridge-titles-and-bodies-3",
+        "sender": "human",
+        "text": "What should the UI show for titles and bodies?",
+        "created_at": "2026-05-09T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-bridge-titles-and-bodies-4",
+        "sender": "assistant",
+        "text": "The graph gets much better when similar titles and similar snippets both pull together.",
+        "created_at": "2026-05-09T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-cross-cluster-retrieval",
+    "name": "Cross-cluster retrieval",
+    "created_at": "2026-05-09T14:15:00.000Z",
+    "updated_at": "2026-05-09T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-cross-cluster-retrieval-1",
+        "sender": "human",
+        "text": "How should we handle cross-cluster retrieval in the demo archive?",
+        "created_at": "2026-05-09T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-cross-cluster-retrieval-2",
+        "sender": "assistant",
+        "text": "Let one query surface conversations from different themes if the language overlaps.",
+        "created_at": "2026-05-09T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-cross-cluster-retrieval-3",
+        "sender": "human",
+        "text": "What should the UI show for cross-cluster retrieval?",
+        "created_at": "2026-05-09T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-cross-cluster-retrieval-4",
+        "sender": "assistant",
+        "text": "That is how the demo shows a graph rather than a pile of isolated threads.",
+        "created_at": "2026-05-09T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-search-filters-and-facets",
+    "name": "Search filters and facets",
+    "created_at": "2026-05-09T15:30:00.000Z",
+    "updated_at": "2026-05-09T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-search-filters-and-facets-1",
+        "sender": "human",
+        "text": "How should we handle search filters and facets in the demo archive?",
+        "created_at": "2026-05-09T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-search-filters-and-facets-2",
+        "sender": "assistant",
+        "text": "Simple filters for title, date, and source type are enough for the demo.",
+        "created_at": "2026-05-09T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-search-filters-and-facets-3",
+        "sender": "human",
+        "text": "What should the UI show for search filters and facets?",
+        "created_at": "2026-05-09T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-search-filters-and-facets-4",
+        "sender": "assistant",
+        "text": "Avoid overfitting the UI to one topic; the archive should still feel broad.",
+        "created_at": "2026-05-09T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-claude-export-parsing",
+    "name": "Claude export parsing",
+    "created_at": "2026-05-10T09:00:00.000Z",
+    "updated_at": "2026-05-10T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-claude-export-parsing-1",
+        "sender": "human",
+        "text": "How should we handle Claude export parsing in the demo archive?",
+        "created_at": "2026-05-10T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-claude-export-parsing-2",
+        "sender": "assistant",
+        "text": "Keep the parser strict about the Claude export shape and tolerant about minor field noise.",
+        "created_at": "2026-05-10T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-claude-export-parsing-3",
+        "sender": "human",
+        "text": "What should the UI show for Claude export parsing?",
+        "created_at": "2026-05-10T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-claude-export-parsing-4",
+        "sender": "assistant",
+        "text": "If a thread is malformed, skip it cleanly and keep the rest of the import intact.",
+        "created_at": "2026-05-10T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-message-normalization",
+    "name": "Message normalization",
+    "created_at": "2026-05-10T10:15:00.000Z",
+    "updated_at": "2026-05-10T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-message-normalization-1",
+        "sender": "human",
+        "text": "How should we handle message normalization in the demo archive?",
+        "created_at": "2026-05-10T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-message-normalization-2",
+        "sender": "assistant",
+        "text": "Normalize speaker roles, timestamps, and text before any indexing happens.",
+        "created_at": "2026-05-10T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-message-normalization-3",
+        "sender": "human",
+        "text": "What should the UI show for message normalization?",
+        "created_at": "2026-05-10T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-message-normalization-4",
+        "sender": "assistant",
+        "text": "That keeps embeddings consistent and makes duplicates easier to detect.",
+        "created_at": "2026-05-10T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-duplicate-import-detection",
+    "name": "Duplicate import detection",
+    "created_at": "2026-05-10T11:30:00.000Z",
+    "updated_at": "2026-05-10T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-duplicate-import-detection-1",
+        "sender": "human",
+        "text": "How should we handle duplicate import detection in the demo archive?",
+        "created_at": "2026-05-10T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-duplicate-import-detection-2",
+        "sender": "assistant",
+        "text": "Hash the source import and treat a repeated file as a duplicate rather than a fresh archive.",
+        "created_at": "2026-05-10T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-duplicate-import-detection-3",
+        "sender": "human",
+        "text": "What should the UI show for duplicate import detection?",
+        "created_at": "2026-05-10T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-duplicate-import-detection-4",
+        "sender": "assistant",
+        "text": "The receipt should say what was skipped so the user knows nothing new was added.",
+        "created_at": "2026-05-10T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-timestamp-hygiene",
+    "name": "Timestamp hygiene",
+    "created_at": "2026-05-10T13:00:00.000Z",
+    "updated_at": "2026-05-10T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-timestamp-hygiene-1",
+        "sender": "human",
+        "text": "How should we handle timestamp hygiene in the demo archive?",
+        "created_at": "2026-05-10T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-timestamp-hygiene-2",
+        "sender": "assistant",
+        "text": "Preserve the original order, but do not assume timestamps are perfectly clean.",
+        "created_at": "2026-05-10T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-timestamp-hygiene-3",
+        "sender": "human",
+        "text": "What should the UI show for timestamp hygiene?",
+        "created_at": "2026-05-10T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-timestamp-hygiene-4",
+        "sender": "assistant",
+        "text": "A small amount of repair is fine as long as the conversation order stays trustworthy.",
+        "created_at": "2026-05-10T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-broken-export-recovery",
+    "name": "Broken export recovery",
+    "created_at": "2026-05-10T14:15:00.000Z",
+    "updated_at": "2026-05-10T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-broken-export-recovery-1",
+        "sender": "human",
+        "text": "How should we handle broken export recovery in the demo archive?",
+        "created_at": "2026-05-10T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-broken-export-recovery-2",
+        "sender": "assistant",
+        "text": "If one conversation is broken, salvage the rest and report the skip count clearly.",
+        "created_at": "2026-05-10T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-broken-export-recovery-3",
+        "sender": "human",
+        "text": "What should the UI show for broken export recovery?",
+        "created_at": "2026-05-10T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-broken-export-recovery-4",
+        "sender": "assistant",
+        "text": "A demo archive should fail softly, not take the whole import down.",
+        "created_at": "2026-05-10T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-filename-and-source-detection",
+    "name": "Filename and source detection",
+    "created_at": "2026-05-10T15:30:00.000Z",
+    "updated_at": "2026-05-10T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-filename-and-source-detection-1",
+        "sender": "human",
+        "text": "How should we handle filename and source detection in the demo archive?",
+        "created_at": "2026-05-10T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-filename-and-source-detection-2",
+        "sender": "assistant",
+        "text": "Keep the filename visible in the import flow so the user can tell which sample they loaded.",
+        "created_at": "2026-05-10T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-filename-and-source-detection-3",
+        "sender": "human",
+        "text": "What should the UI show for filename and source detection?",
+        "created_at": "2026-05-10T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-filename-and-source-detection-4",
+        "sender": "assistant",
+        "text": "That helps when comparing the demo archive with a real export.",
+        "created_at": "2026-05-10T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-favorite-source-cards",
+    "name": "Favorite source cards",
+    "created_at": "2026-05-11T09:00:00.000Z",
+    "updated_at": "2026-05-11T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-favorite-source-cards-1",
+        "sender": "human",
+        "text": "How should we handle favorite source cards in the demo archive?",
+        "created_at": "2026-05-11T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-favorite-source-cards-2",
+        "sender": "assistant",
+        "text": "Let users favorite source cards from Ask Archive so the important retrievals can be revisited.",
+        "created_at": "2026-05-11T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-favorite-source-cards-3",
+        "sender": "human",
+        "text": "What should the UI show for favorite source cards?",
+        "created_at": "2026-05-11T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-favorite-source-cards-4",
+        "sender": "assistant",
+        "text": "Favorites should keep the original score, title, and snippet, not a vague pointer.",
+        "created_at": "2026-05-11T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-pinned-conversations",
+    "name": "Pinned conversations",
+    "created_at": "2026-05-11T10:15:00.000Z",
+    "updated_at": "2026-05-11T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-pinned-conversations-1",
+        "sender": "human",
+        "text": "How should we handle pinned conversations in the demo archive?",
+        "created_at": "2026-05-11T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-pinned-conversations-2",
+        "sender": "assistant",
+        "text": "Pin the conversations that define the narrative of the demo: indexing, privacy, and evidence.",
+        "created_at": "2026-05-11T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-pinned-conversations-3",
+        "sender": "human",
+        "text": "What should the UI show for pinned conversations?",
+        "created_at": "2026-05-11T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-pinned-conversations-4",
+        "sender": "assistant",
+        "text": "Pinned items make it easier to explain the app without re-searching every time.",
+        "created_at": "2026-05-11T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-notes-on-retrieved-chunks",
+    "name": "Notes on retrieved chunks",
+    "created_at": "2026-05-11T11:30:00.000Z",
+    "updated_at": "2026-05-11T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-notes-on-retrieved-chunks-1",
+        "sender": "human",
+        "text": "How should we handle notes on retrieved chunks in the demo archive?",
+        "created_at": "2026-05-11T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-notes-on-retrieved-chunks-2",
+        "sender": "assistant",
+        "text": "A short note attached to a chunk is enough for the demo; no need for a full document editor.",
+        "created_at": "2026-05-11T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-notes-on-retrieved-chunks-3",
+        "sender": "human",
+        "text": "What should the UI show for notes on retrieved chunks?",
+        "created_at": "2026-05-11T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-notes-on-retrieved-chunks-4",
+        "sender": "assistant",
+        "text": "Keep notes local and make them searchable alongside the archive text.",
+        "created_at": "2026-05-11T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-shortlist-for-demo-day",
+    "name": "Shortlist for demo day",
+    "created_at": "2026-05-11T13:00:00.000Z",
+    "updated_at": "2026-05-11T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-shortlist-for-demo-day-1",
+        "sender": "human",
+        "text": "How should we handle shortlist for demo day in the demo archive?",
+        "created_at": "2026-05-11T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-shortlist-for-demo-day-2",
+        "sender": "assistant",
+        "text": "Build a shortlist of the best retrieval examples so the demo stays tight.",
+        "created_at": "2026-05-11T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-shortlist-for-demo-day-3",
+        "sender": "human",
+        "text": "What should the UI show for shortlist for demo day?",
+        "created_at": "2026-05-11T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-shortlist-for-demo-day-4",
+        "sender": "assistant",
+        "text": "It is easier to tell the story when the same few threads keep showing up.",
+        "created_at": "2026-05-11T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-compare-two-threads",
+    "name": "Compare two threads",
+    "created_at": "2026-05-11T14:15:00.000Z",
+    "updated_at": "2026-05-11T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-compare-two-threads-1",
+        "sender": "human",
+        "text": "How should we handle compare two threads in the demo archive?",
+        "created_at": "2026-05-11T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-compare-two-threads-2",
+        "sender": "assistant",
+        "text": "A side by side compare is useful when two threads are nearly identical but differ in one decision.",
+        "created_at": "2026-05-11T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-compare-two-threads-3",
+        "sender": "human",
+        "text": "What should the UI show for compare two threads?",
+        "created_at": "2026-05-11T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-compare-two-threads-4",
+        "sender": "assistant",
+        "text": "That is a good way to show why semantic search beats plain keyword matching.",
+        "created_at": "2026-05-11T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-saved-searches",
+    "name": "Saved searches",
+    "created_at": "2026-05-11T15:30:00.000Z",
+    "updated_at": "2026-05-11T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-saved-searches-1",
+        "sender": "human",
+        "text": "How should we handle saved searches in the demo archive?",
+        "created_at": "2026-05-11T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-saved-searches-2",
+        "sender": "assistant",
+        "text": "Saved searches should capture the mode and query, not just the raw text.",
+        "created_at": "2026-05-11T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-saved-searches-3",
+        "sender": "human",
+        "text": "What should the UI show for saved searches?",
+        "created_at": "2026-05-11T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-saved-searches-4",
+        "sender": "assistant",
+        "text": "That way a demo can jump right back to manual indexing or source cards with one click.",
+        "created_at": "2026-05-11T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-demo-day-checklist",
+    "name": "Demo day runbook",
+    "created_at": "2026-05-12T09:00:00.000Z",
+    "updated_at": "2026-05-12T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-demo-day-checklist-1",
+        "sender": "human",
+        "text": "How should we handle demo day checklist in the demo archive?",
+        "created_at": "2026-05-12T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-demo-day-checklist-2",
+        "sender": "assistant",
+        "text": "Load the demo archive, build the index, ask a prepared question, then open the evidence panel.",
+        "created_at": "2026-05-12T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-demo-day-checklist-3",
+        "sender": "human",
+        "text": "What should the UI show for demo day checklist?",
+        "created_at": "2026-05-12T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-demo-day-checklist-4",
+        "sender": "assistant",
+        "text": "That path keeps the whole story visible in under a minute.",
+        "created_at": "2026-05-12T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-prepared-questions",
+    "name": "Prepared questions",
+    "created_at": "2026-05-12T10:15:00.000Z",
+    "updated_at": "2026-05-12T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-prepared-questions-1",
+        "sender": "human",
+        "text": "How should we handle prepared questions in the demo archive?",
+        "created_at": "2026-05-12T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-prepared-questions-2",
+        "sender": "assistant",
+        "text": "Use questions that hit manual indexing, privacy, and source transparency on purpose.",
+        "created_at": "2026-05-12T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-prepared-questions-3",
+        "sender": "human",
+        "text": "What should the UI show for prepared questions?",
+        "created_at": "2026-05-12T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-prepared-questions-4",
+        "sender": "assistant",
+        "text": "A good demo question should produce multiple strong source cards, not just one obvious hit.",
+        "created_at": "2026-05-12T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-talk-track-for-privacy",
+    "name": "Talk track for privacy",
+    "created_at": "2026-05-12T11:30:00.000Z",
+    "updated_at": "2026-05-12T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-talk-track-for-privacy-1",
+        "sender": "human",
+        "text": "How should we handle talk track for privacy in the demo archive?",
+        "created_at": "2026-05-12T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-talk-track-for-privacy-2",
+        "sender": "assistant",
+        "text": "Say that the app is local first and only sends chunks to a provider when the user asks.",
+        "created_at": "2026-05-12T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-talk-track-for-privacy-3",
+        "sender": "human",
+        "text": "What should the UI show for talk track for privacy?",
+        "created_at": "2026-05-12T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-talk-track-for-privacy-4",
+        "sender": "assistant",
+        "text": "That keeps the privacy story short and believable.",
+        "created_at": "2026-05-12T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-what-to-click-first",
+    "name": "What to click first",
+    "created_at": "2026-05-12T13:00:00.000Z",
+    "updated_at": "2026-05-12T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-what-to-click-first-1",
+        "sender": "human",
+        "text": "How should we handle what to click first in the demo archive?",
+        "created_at": "2026-05-12T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-what-to-click-first-2",
+        "sender": "assistant",
+        "text": "Click import, then Ask Archive, then Build RAG Index; the UI should make the sequence feel natural.",
+        "created_at": "2026-05-12T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-what-to-click-first-3",
+        "sender": "human",
+        "text": "What should the UI show for what to click first?",
+        "created_at": "2026-05-12T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-what-to-click-first-4",
+        "sender": "assistant",
+        "text": "The first screen needs to teach the workflow without a wall of instructions.",
+        "created_at": "2026-05-12T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-stats-panel-narrative",
+    "name": "Stats panel narrative",
+    "created_at": "2026-05-12T14:15:00.000Z",
+    "updated_at": "2026-05-12T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-stats-panel-narrative-1",
+        "sender": "human",
+        "text": "How should we handle stats panel narrative in the demo archive?",
+        "created_at": "2026-05-12T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-stats-panel-narrative-2",
+        "sender": "assistant",
+        "text": "Use stats to explain why the archive feels richer after the expanded demo data ships.",
+        "created_at": "2026-05-12T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-stats-panel-narrative-3",
+        "sender": "human",
+        "text": "What should the UI show for stats panel narrative?",
+        "created_at": "2026-05-12T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-stats-panel-narrative-4",
+        "sender": "assistant",
+        "text": "The numbers should support the story, not distract from it.",
+        "created_at": "2026-05-12T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-fallback-if-index-is-empty",
+    "name": "Fallback if index is empty",
+    "created_at": "2026-05-12T15:30:00.000Z",
+    "updated_at": "2026-05-12T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-fallback-if-index-is-empty-1",
+        "sender": "human",
+        "text": "How should we handle fallback if index is empty in the demo archive?",
+        "created_at": "2026-05-12T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-fallback-if-index-is-empty-2",
+        "sender": "assistant",
+        "text": "If the index is empty, show a gentle empty state and point back to the build action.",
+        "created_at": "2026-05-12T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-fallback-if-index-is-empty-3",
+        "sender": "human",
+        "text": "What should the UI show for fallback if index is empty?",
+        "created_at": "2026-05-12T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-fallback-if-index-is-empty-4",
+        "sender": "assistant",
+        "text": "A demo should recover fast instead of getting stuck in a dead end.",
+        "created_at": "2026-05-12T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-archive-stats-panel",
+    "name": "Archive stats panel",
+    "created_at": "2026-05-13T09:00:00.000Z",
+    "updated_at": "2026-05-13T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-archive-stats-panel-1",
+        "sender": "human",
+        "text": "How should we handle archive stats panel in the demo archive?",
+        "created_at": "2026-05-13T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-archive-stats-panel-2",
+        "sender": "assistant",
+        "text": "Show conversation count, message count, chunk count, and import count as the main archive stats.",
+        "created_at": "2026-05-13T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-archive-stats-panel-3",
+        "sender": "human",
+        "text": "What should the UI show for archive stats panel?",
+        "created_at": "2026-05-13T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-archive-stats-panel-4",
+        "sender": "assistant",
+        "text": "Those four numbers are enough to explain scale without clutter.",
+        "created_at": "2026-05-13T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-conversation-counts",
+    "name": "Conversation counts",
+    "created_at": "2026-05-13T10:15:00.000Z",
+    "updated_at": "2026-05-13T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-conversation-counts-1",
+        "sender": "human",
+        "text": "How should we handle conversation counts in the demo archive?",
+        "created_at": "2026-05-13T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-conversation-counts-2",
+        "sender": "assistant",
+        "text": "Counts should update after every import so the demo never looks stale.",
+        "created_at": "2026-05-13T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-conversation-counts-3",
+        "sender": "human",
+        "text": "What should the UI show for conversation counts?",
+        "created_at": "2026-05-13T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-conversation-counts-4",
+        "sender": "assistant",
+        "text": "If duplicate imports are skipped, the count change should be obvious.",
+        "created_at": "2026-05-13T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-chunk-counts-and-freshness",
+    "name": "Chunk counts and freshness",
+    "created_at": "2026-05-13T11:30:00.000Z",
+    "updated_at": "2026-05-13T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-chunk-counts-and-freshness-1",
+        "sender": "human",
+        "text": "How should we handle chunk counts and freshness in the demo archive?",
+        "created_at": "2026-05-13T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-chunk-counts-and-freshness-2",
+        "sender": "assistant",
+        "text": "Freshness matters as much as count because stale chunks can mislead retrieval.",
+        "created_at": "2026-05-13T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-chunk-counts-and-freshness-3",
+        "sender": "human",
+        "text": "What should the UI show for chunk counts and freshness?",
+        "created_at": "2026-05-13T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-chunk-counts-and-freshness-4",
+        "sender": "assistant",
+        "text": "Add a tiny stale marker so users can see when a rebuild is needed.",
+        "created_at": "2026-05-13T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-import-receipts",
+    "name": "Import receipts",
+    "created_at": "2026-05-13T13:00:00.000Z",
+    "updated_at": "2026-05-13T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-import-receipts-1",
+        "sender": "human",
+        "text": "How should we handle import receipts in the demo archive?",
+        "created_at": "2026-05-13T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-import-receipts-2",
+        "sender": "assistant",
+        "text": "The receipt should be explicit about how many conversations and messages were accepted or skipped.",
+        "created_at": "2026-05-13T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-import-receipts-3",
+        "sender": "human",
+        "text": "What should the UI show for import receipts?",
+        "created_at": "2026-05-13T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-import-receipts-4",
+        "sender": "assistant",
+        "text": "That makes the import pipeline feel trustworthy.",
+        "created_at": "2026-05-13T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-provider-status",
+    "name": "Provider status",
+    "created_at": "2026-05-13T14:15:00.000Z",
+    "updated_at": "2026-05-13T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-provider-status-1",
+        "sender": "human",
+        "text": "How should we handle provider status in the demo archive?",
+        "created_at": "2026-05-13T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-provider-status-2",
+        "sender": "assistant",
+        "text": "Provider status should show whether embeddings and generation are ready before Ask Archive runs.",
+        "created_at": "2026-05-13T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-provider-status-3",
+        "sender": "human",
+        "text": "What should the UI show for provider status?",
+        "created_at": "2026-05-13T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-provider-status-4",
+        "sender": "assistant",
+        "text": "If the key is missing, the user should know right away.",
+        "created_at": "2026-05-13T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-coverage-gaps",
+    "name": "Coverage gaps",
+    "created_at": "2026-05-13T15:30:00.000Z",
+    "updated_at": "2026-05-13T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-coverage-gaps-1",
+        "sender": "human",
+        "text": "How should we handle coverage gaps in the demo archive?",
+        "created_at": "2026-05-13T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-coverage-gaps-2",
+        "sender": "assistant",
+        "text": "A coverage view helps explain which parts of the archive are well indexed and which still need work.",
+        "created_at": "2026-05-13T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-coverage-gaps-3",
+        "sender": "human",
+        "text": "What should the UI show for coverage gaps?",
+        "created_at": "2026-05-13T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-coverage-gaps-4",
+        "sender": "assistant",
+        "text": "That gives the demo a reason to grow beyond a tiny archive.",
+        "created_at": "2026-05-13T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-missing-api-key",
+    "name": "Missing API key",
+    "created_at": "2026-05-14T09:00:00.000Z",
+    "updated_at": "2026-05-14T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-missing-api-key-1",
+        "sender": "human",
+        "text": "How should we handle missing API key in the demo archive?",
+        "created_at": "2026-05-14T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-missing-api-key-2",
+        "sender": "assistant",
+        "text": "If the API key is missing, keep the archive readable and make the action to fix it obvious.",
+        "created_at": "2026-05-14T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-missing-api-key-3",
+        "sender": "human",
+        "text": "What should the UI show for missing API key?",
+        "created_at": "2026-05-14T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-missing-api-key-4",
+        "sender": "assistant",
+        "text": "Do not bury the error behind several clicks.",
+        "created_at": "2026-05-14T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-empty-archive-state",
+    "name": "Empty archive state",
+    "created_at": "2026-05-14T10:15:00.000Z",
+    "updated_at": "2026-05-14T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-empty-archive-state-1",
+        "sender": "human",
+        "text": "How should we handle empty archive state in the demo archive?",
+        "created_at": "2026-05-14T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-empty-archive-state-2",
+        "sender": "assistant",
+        "text": "An empty archive should explain how to load the demo sample and what will happen next.",
+        "created_at": "2026-05-14T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-empty-archive-state-3",
+        "sender": "human",
+        "text": "What should the UI show for empty archive state?",
+        "created_at": "2026-05-14T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-empty-archive-state-4",
+        "sender": "assistant",
+        "text": "The next step should be one click away.",
+        "created_at": "2026-05-14T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-low-evidence-answers",
+    "name": "Low evidence answers",
+    "created_at": "2026-05-14T11:30:00.000Z",
+    "updated_at": "2026-05-14T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-low-evidence-answers-1",
+        "sender": "human",
+        "text": "How should we handle low evidence answers in the demo archive?",
+        "created_at": "2026-05-14T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-low-evidence-answers-2",
+        "sender": "assistant",
+        "text": "When evidence is weak, the answer should admit uncertainty instead of pretending the match is strong.",
+        "created_at": "2026-05-14T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-low-evidence-answers-3",
+        "sender": "human",
+        "text": "What should the UI show for low evidence answers?",
+        "created_at": "2026-05-14T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-low-evidence-answers-4",
+        "sender": "assistant",
+        "text": "That honesty makes the source graph more useful.",
+        "created_at": "2026-05-14T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-retry-states",
+    "name": "Retry states",
+    "created_at": "2026-05-14T13:00:00.000Z",
+    "updated_at": "2026-05-14T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-retry-states-1",
+        "sender": "human",
+        "text": "How should we handle retry states in the demo archive?",
+        "created_at": "2026-05-14T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-retry-states-2",
+        "sender": "assistant",
+        "text": "Retry states need to be fast and visible so a failed provider call does not feel terminal.",
+        "created_at": "2026-05-14T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-retry-states-3",
+        "sender": "human",
+        "text": "What should the UI show for retry states?",
+        "created_at": "2026-05-14T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-retry-states-4",
+        "sender": "assistant",
+        "text": "Keep the original query intact when the user retries.",
+        "created_at": "2026-05-14T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-bad-timestamps",
+    "name": "Bad timestamps",
+    "created_at": "2026-05-14T14:15:00.000Z",
+    "updated_at": "2026-05-14T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-bad-timestamps-1",
+        "sender": "human",
+        "text": "How should we handle bad timestamps in the demo archive?",
+        "created_at": "2026-05-14T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-bad-timestamps-2",
+        "sender": "assistant",
+        "text": "If timestamps are messy, preserve the message order and show the imported time as a fallback.",
+        "created_at": "2026-05-14T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-bad-timestamps-3",
+        "sender": "human",
+        "text": "What should the UI show for bad timestamps?",
+        "created_at": "2026-05-14T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-bad-timestamps-4",
+        "sender": "assistant",
+        "text": "The graph cares more about sequence than fake precision.",
+        "created_at": "2026-05-14T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-no-results-path",
+    "name": "No results path",
+    "created_at": "2026-05-14T15:30:00.000Z",
+    "updated_at": "2026-05-14T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-no-results-path-1",
+        "sender": "human",
+        "text": "How should we handle no results path in the demo archive?",
+        "created_at": "2026-05-14T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-no-results-path-2",
+        "sender": "assistant",
+        "text": "No results should suggest nearby terms or a semantic rerun, not just nothing found.",
+        "created_at": "2026-05-14T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-no-results-path-3",
+        "sender": "human",
+        "text": "What should the UI show for no results path?",
+        "created_at": "2026-05-14T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-no-results-path-4",
+        "sender": "assistant",
+        "text": "That keeps exploratory search from feeling broken.",
+        "created_at": "2026-05-14T15:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-manual-indexing-meets-privacy",
+    "name": "Manual indexing meets privacy",
+    "created_at": "2026-05-15T09:00:00.000Z",
+    "updated_at": "2026-05-15T09:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-manual-indexing-meets-privacy-1",
+        "sender": "human",
+        "text": "How should we handle manual indexing and privacy in the demo archive?",
+        "created_at": "2026-05-15T09:00:00.000Z"
+      },
+      {
+        "uuid": "demo-manual-indexing-meets-privacy-2",
+        "sender": "assistant",
+        "text": "The same archive can explain both manual indexing and local first privacy, which is great for the demo story.",
+        "created_at": "2026-05-15T09:03:00.000Z"
+      },
+      {
+        "uuid": "demo-manual-indexing-meets-privacy-3",
+        "sender": "human",
+        "text": "What should the UI show for manual indexing and privacy?",
+        "created_at": "2026-05-15T09:09:00.000Z"
+      },
+      {
+        "uuid": "demo-manual-indexing-meets-privacy-4",
+        "sender": "assistant",
+        "text": "One thread can point at the button, the other at the storage model.",
+        "created_at": "2026-05-15T09:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-source-cards-meet-favorites",
+    "name": "Source cards meet favorites",
+    "created_at": "2026-05-15T10:15:00.000Z",
+    "updated_at": "2026-05-15T10:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-source-cards-meet-favorites-1",
+        "sender": "human",
+        "text": "How should we handle source cards and favorites in the demo archive?",
+        "created_at": "2026-05-15T10:15:00.000Z"
+      },
+      {
+        "uuid": "demo-source-cards-meet-favorites-2",
+        "sender": "assistant",
+        "text": "Favorites work best when they preserve the original source card so the evidence stays visible.",
+        "created_at": "2026-05-15T10:18:00.000Z"
+      },
+      {
+        "uuid": "demo-source-cards-meet-favorites-3",
+        "sender": "human",
+        "text": "What should the UI show for source cards and favorites?",
+        "created_at": "2026-05-15T10:24:00.000Z"
+      },
+      {
+        "uuid": "demo-source-cards-meet-favorites-4",
+        "sender": "assistant",
+        "text": "That makes the graph feel like a working notebook, not a dead list.",
+        "created_at": "2026-05-15T10:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-search-meets-import-cleanup",
+    "name": "Search meets import cleanup",
+    "created_at": "2026-05-15T11:30:00.000Z",
+    "updated_at": "2026-05-15T11:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-search-meets-import-cleanup-1",
+        "sender": "human",
+        "text": "How should we handle search and import cleanup in the demo archive?",
+        "created_at": "2026-05-15T11:30:00.000Z"
+      },
+      {
+        "uuid": "demo-search-meets-import-cleanup-2",
+        "sender": "assistant",
+        "text": "Search should still work after import cleanup because normalization and retrieval depend on the same text.",
+        "created_at": "2026-05-15T11:33:00.000Z"
+      },
+      {
+        "uuid": "demo-search-meets-import-cleanup-3",
+        "sender": "human",
+        "text": "What should the UI show for search and import cleanup?",
+        "created_at": "2026-05-15T11:39:00.000Z"
+      },
+      {
+        "uuid": "demo-search-meets-import-cleanup-4",
+        "sender": "assistant",
+        "text": "This is a good bridge between ingestion and exploration.",
+        "created_at": "2026-05-15T11:48:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-demo-checklist-meets-stats",
+    "name": "Demo checklist meets stats",
+    "created_at": "2026-05-15T13:00:00.000Z",
+    "updated_at": "2026-05-15T13:18:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-demo-checklist-meets-stats-1",
+        "sender": "human",
+        "text": "How should we handle demo checklist and stats in the demo archive?",
+        "created_at": "2026-05-15T13:00:00.000Z"
+      },
+      {
+        "uuid": "demo-demo-checklist-meets-stats-2",
+        "sender": "assistant",
+        "text": "The checklist and stats panel should reinforce each other: one tells the story, the other shows the scale.",
+        "created_at": "2026-05-15T13:03:00.000Z"
+      },
+      {
+        "uuid": "demo-demo-checklist-meets-stats-3",
+        "sender": "human",
+        "text": "What should the UI show for demo checklist and stats?",
+        "created_at": "2026-05-15T13:09:00.000Z"
+      },
+      {
+        "uuid": "demo-demo-checklist-meets-stats-4",
+        "sender": "assistant",
+        "text": "That pairing makes the expanded archive feel intentional.",
+        "created_at": "2026-05-15T13:18:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-semantic-search-meets-evidence",
+    "name": "Semantic search meets evidence",
+    "created_at": "2026-05-15T14:15:00.000Z",
+    "updated_at": "2026-05-15T14:33:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-semantic-search-meets-evidence-1",
+        "sender": "human",
+        "text": "How should we handle semantic search and evidence in the demo archive?",
+        "created_at": "2026-05-15T14:15:00.000Z"
+      },
+      {
+        "uuid": "demo-semantic-search-meets-evidence-2",
+        "sender": "assistant",
+        "text": "Semantic search is strongest when the evidence panel shows why a result won, not just that it did.",
+        "created_at": "2026-05-15T14:18:00.000Z"
+      },
+      {
+        "uuid": "demo-semantic-search-meets-evidence-3",
+        "sender": "human",
+        "text": "What should the UI show for semantic search and evidence?",
+        "created_at": "2026-05-15T14:24:00.000Z"
+      },
+      {
+        "uuid": "demo-semantic-search-meets-evidence-4",
+        "sender": "assistant",
+        "text": "Tie the score to the chunk and the conversation title.",
+        "created_at": "2026-05-15T14:33:00.000Z"
+      }
+    ]
+  },
+  {
+    "uuid": "demo-favorites-meet-ask-archive",
+    "name": "Favorites meet Ask Archive",
+    "created_at": "2026-05-15T15:30:00.000Z",
+    "updated_at": "2026-05-15T15:48:00.000Z",
+    "chat_messages": [
+      {
+        "uuid": "demo-favorites-meet-ask-archive-1",
+        "sender": "human",
+        "text": "How should we handle favorites and Ask Archive in the demo archive?",
+        "created_at": "2026-05-15T15:30:00.000Z"
+      },
+      {
+        "uuid": "demo-favorites-meet-ask-archive-2",
+        "sender": "assistant",
+        "text": "Ask Archive should be able to surface the same threads the user later favorites.",
+        "created_at": "2026-05-15T15:33:00.000Z"
+      },
+      {
+        "uuid": "demo-favorites-meet-ask-archive-3",
+        "sender": "human",
+        "text": "What should the UI show for favorites and Ask Archive?",
+        "created_at": "2026-05-15T15:39:00.000Z"
+      },
+      {
+        "uuid": "demo-favorites-meet-ask-archive-4",
+        "sender": "assistant",
+        "text": "That continuity makes the demo feel like one system instead of separate views.",
+        "created_at": "2026-05-15T15:48:00.000Z"
+      }
+    ]
+  }
+]

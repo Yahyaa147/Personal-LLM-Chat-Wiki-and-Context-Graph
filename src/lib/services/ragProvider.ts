@@ -60,6 +60,26 @@ class MockRagProvider implements RagAiProvider {
 
   async generateAnswer(prompt: string, model: RagAnswerModel): Promise<RagGenerateResult> {
     void model;
+    if (prompt.includes("You label semantic communities")) {
+      const communityIds = [...new Set([...prompt.matchAll(/"communityId":\s*"([^"]+)"/g)].map((match) => match[1]))];
+      return {
+        text: JSON.stringify({
+          communities: communityIds.map((communityId, index) => ({
+            communityId,
+            label: index === 0 ? "RAG Evidence" : "Semantic Cluster",
+            summary: index === 0
+              ? "Conversations about indexing, retrieval, and answer evidence."
+              : "Related conversations grouped by semantic similarity."
+          }))
+        }),
+        usage: {
+          inputTokens: Math.ceil(prompt.length / 4),
+          outputTokens: 24 + communityIds.length * 12,
+          totalTokens: Math.ceil(prompt.length / 4) + 24 + communityIds.length * 12
+        }
+      };
+    }
+
     const sourceIds = [...prompt.matchAll(/\[S(\d+)\]/g)].map((match) => Number(match[1]));
     const uniqueSourceIds = [...new Set(sourceIds)].slice(0, 3);
     const citations = uniqueSourceIds.length > 0 ? uniqueSourceIds.map((id) => `[S${id}]`).join(" ") : "[S1]";

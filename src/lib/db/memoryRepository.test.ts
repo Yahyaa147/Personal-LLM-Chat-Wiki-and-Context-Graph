@@ -265,6 +265,52 @@ describe("MemoryContextGraphRepository import summaries", () => {
 
     expect(repository.getEmbeddingCount()).toBe(0);
   });
+
+  it("caches graph labels by fingerprint, provider, and model", async () => {
+    const repository = await buildRepositoryFixture();
+
+    await repository.saveConversationGraphLabels([
+      {
+        fingerprint: "fingerprint-1",
+        provider: "Mock",
+        model: "gemini-2.5-flash-lite",
+        communityId: "community-1",
+        label: "RAG Indexing",
+        summary: "Manual indexing and evidence status.",
+        generatedAt: "2024-01-05T00:00:00.000Z"
+      }
+    ]);
+
+    await expect(repository.getConversationGraphLabels("fingerprint-1", "Mock", "gemini-2.5-flash-lite")).resolves.toEqual([
+      {
+        fingerprint: "fingerprint-1",
+        provider: "Mock",
+        model: "gemini-2.5-flash-lite",
+        communityId: "community-1",
+        label: "RAG Indexing",
+        summary: "Manual indexing and evidence status.",
+        generatedAt: "2024-01-05T00:00:00.000Z"
+      }
+    ]);
+  });
+
+  it("misses graph label cache when the graph fingerprint changes", async () => {
+    const repository = await buildRepositoryFixture();
+
+    await repository.saveConversationGraphLabels([
+      {
+        fingerprint: "fingerprint-1",
+        provider: "Mock",
+        model: "gemini-2.5-flash-lite",
+        communityId: "community-1",
+        label: "RAG Indexing",
+        summary: "Manual indexing and evidence status.",
+        generatedAt: "2024-01-05T00:00:00.000Z"
+      }
+    ]);
+
+    await expect(repository.getConversationGraphLabels("fingerprint-2", "Mock", "gemini-2.5-flash-lite")).resolves.toEqual([]);
+  });
 });
 
 async function buildRepositoryFixture(

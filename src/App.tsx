@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ImportScreen } from "./features/import/ImportScreen";
 import { ImportsScreen } from "./features/imports/ImportsScreen";
 import { AskScreen } from "./features/ask/AskScreen";
+import { GraphScreen } from "./features/graph/GraphScreen";
 import { ConversationsScreen } from "./features/conversations/ConversationsScreen";
 import { FavoritesScreen } from "./features/favorites/FavoritesScreen";
 import { SearchScreen } from "./features/search/SearchScreen";
@@ -343,6 +344,10 @@ export default function App() {
       return <AskScreen storage={storage} onOpenConversation={openConversation} />;
     }
 
+    if (activeView === "graph") {
+      return <GraphScreen storage={storage} imports={imports} onOpenConversation={openConversation} />;
+    }
+
     if (activeView === "conversations") {
       return (
         <ConversationsScreen
@@ -389,17 +394,30 @@ export default function App() {
       );
     }
 
+    if (activeView === "settings") {
+      return (
+        <SettingsScreen
+          conversations={conversations}
+          imports={imports}
+          localDataInfo={localDataInfo}
+          settings={settings}
+          onOpenDatabaseFolder={openDatabaseFolder}
+          onAiSettingsChange={updateAiSettings}
+          onTestGeminiConnection={testGeminiConnection}
+          onThemeChange={updateTheme}
+        />
+      );
+    }
+
     return (
-      <SettingsScreen
-        conversations={conversations}
-        imports={imports}
-        localDataInfo={localDataInfo}
-        settings={settings}
-        onOpenDatabaseFolder={openDatabaseFolder}
-        onAiSettingsChange={updateAiSettings}
-        onTestGeminiConnection={testGeminiConnection}
-        onThemeChange={updateTheme}
-      />
+      <main className="flex min-h-screen flex-1 items-center justify-center bg-mist p-8">
+        <div className="max-w-md rounded-lg border border-amber-200 bg-white p-6 shadow-soft">
+          <p className="text-sm font-semibold text-amber-800">Unknown view</p>
+          <p className="mt-2 text-sm leading-6 text-slate-700">
+            The requested workspace view could not be resolved. Choose another section from the sidebar.
+          </p>
+        </div>
+      </main>
     );
   }, [
     activeView,

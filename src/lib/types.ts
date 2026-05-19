@@ -256,6 +256,106 @@ export type RagAnswer = {
   diagnostics: RagAnswerDiagnostics;
 };
 
+export type ConversationGraphOptions = {
+  similarityThreshold?: number;
+  maxEdgesPerNode?: number;
+  maxConversations?: number;
+  importId?: string;
+  favoritesOnly?: boolean;
+  query?: string;
+  includeAiLabels?: boolean;
+};
+
+export type ConversationGraphResolvedOptions = Required<
+  Pick<ConversationGraphOptions, "similarityThreshold" | "maxEdgesPerNode" | "maxConversations" | "favoritesOnly" | "query" | "includeAiLabels">
+> & {
+  importId?: string;
+};
+
+export type ConversationGraphNode = {
+  id: string;
+  title: string;
+  sourceType: string;
+  filename: string;
+  createdAt?: string;
+  updatedAt?: string;
+  messageCount: number;
+  chunkCount: number;
+  degree: number;
+  communityId: string;
+  isFavorite: boolean;
+  preview: string;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+};
+
+export type ConversationGraphEdge = {
+  id: string;
+  source: string;
+  target: string;
+  similarity: number;
+  weight: number;
+  width: number;
+  color: string;
+  sourceSnippet?: string;
+  targetSnippet?: string;
+  sourceChunkId?: string;
+  targetChunkId?: string;
+  sourceMessageId?: string;
+  targetMessageId?: string;
+};
+
+export type ConversationGraphLabel = {
+  fingerprint: string;
+  provider: ChunkEmbeddingRecord["provider"];
+  model: RagAnswerModel;
+  communityId: string;
+  label: string;
+  summary: string;
+  generatedAt: string;
+};
+
+export type ConversationGraphCommunity = {
+  id: string;
+  nodeIds: string[];
+  label?: ConversationGraphLabel;
+  color: string;
+};
+
+export type ConversationGraphLabelStatus =
+  | "disabled"
+  | "unavailable"
+  | "cached"
+  | "generated"
+  | "partial"
+  | "error";
+
+export type ConversationGraphSnapshot = {
+  status: "empty" | "needs_index" | "ready";
+  generatedAt: string;
+  provider: ChunkEmbeddingRecord["provider"];
+  embeddingModel: string;
+  answerModel: RagAnswerModel;
+  fingerprint: string;
+  options: ConversationGraphResolvedOptions;
+  nodes: ConversationGraphNode[];
+  edges: ConversationGraphEdge[];
+  communities: ConversationGraphCommunity[];
+  labelStatus: ConversationGraphLabelStatus;
+  labelError?: string;
+  stats: {
+    totalConversations: number;
+    candidateConversations: number;
+    embeddedConversations: number;
+    cappedConversations: number;
+    embeddedChunks: number;
+    edgeCount: number;
+    communityCount: number;
+  };
+};
+
 export type ImportReceipt = {
   sourceId: string;
   conversationCount: number;

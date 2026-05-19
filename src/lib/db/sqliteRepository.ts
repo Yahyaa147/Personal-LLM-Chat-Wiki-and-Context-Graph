@@ -2,6 +2,7 @@ import { createPreview } from "../parsers/claudeParser";
 import type {
   ArchiveStats,
   ChunkEmbeddingRecord,
+  ConversationGraphLabel,
   ConversationDetail,
   ConversationSummary,
   ImportSummary,
@@ -789,6 +790,58 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
     return rows.flatMap(mapRagEmbeddedChunk);
   }
 
+  async getConversationGraphLabels(
+    fingerprint: string,
+    provider: ChunkEmbeddingRecord["provider"],
+    model: ConversationGraphLabel["model"]
+  ): Promise<ConversationGraphLabel[]> {
+    const rows = await this.select<ConversationGraphLabelRow>(
+      `
+      SELECT
+        fingerprint,
+        provider,
+        model,
+        community_id AS communityId,
+        label,
+        summary,
+        generated_at AS generatedAt
+      FROM graph_label_cache
+      WHERE fingerprint = ?
+        AND provider = ?
+        AND model = ?
+      ORDER BY community_id ASC
+    `,
+      [fingerprint, provider, model]
+    );
+
+    return rows.map(mapConversationGraphLabel);
+  }
+
+  async saveConversationGraphLabels(records: ConversationGraphLabel[]): Promise<void> {
+    for (const record of records) {
+      await this.execute(
+        `
+        INSERT INTO graph_label_cache (
+          fingerprint, provider, model, community_id, label, summary, generated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(fingerprint, provider, model, community_id) DO UPDATE SET
+          label = excluded.label,
+          summary = excluded.summary,
+          generated_at = excluded.generated_at
+      `,
+        [
+          record.fingerprint,
+          record.provider,
+          record.model,
+          record.communityId,
+          record.label,
+          record.summary,
+          record.generatedAt
+        ]
+      );
+    }
+  }
+
   private async execute(
     query: string,
     bindValues?: unknown[]
@@ -922,6 +975,16 @@ type RagEmbeddedChunkRow = RagChunkRow & {
   embeddedAt: string;
 };
 
+type ConversationGraphLabelRow = {
+  fingerprint: string;
+  provider: string;
+  model: string;
+  communityId: string;
+  label: string;
+  summary: string;
+  generatedAt: string;
+};
+
 type ConversationSummaryRow = {
   id: string;
   sourceType: string;
@@ -1039,6 +1102,18 @@ function mapRagEmbeddedChunk(row: RagEmbeddedChunkRow): RagEmbeddedChunk[] {
   } catch {
     return [];
   }
+}
+
+function mapConversationGraphLabel(row: ConversationGraphLabelRow): ConversationGraphLabel {
+  return {
+    fingerprint: row.fingerprint,
+    provider: row.provider === "Mock" ? "Mock" : "Gemini",
+    model: row.model === "gemini-2.5-flash" ? "gemini-2.5-flash" : "gemini-2.5-flash-lite",
+    communityId: row.communityId,
+    label: row.label,
+    summary: row.summary,
+    generatedAt: row.generatedAt
+  };
 }
 
 function toMessageRole(value: string): MessageRole {

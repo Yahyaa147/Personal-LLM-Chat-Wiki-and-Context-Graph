@@ -208,6 +208,22 @@ export async function initializeSqliteSchema(db: DatabaseLike): Promise<void> {
   `
   );
 
+  await execute(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS graph_label_cache (
+      fingerprint TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      community_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      generated_at TEXT NOT NULL,
+      PRIMARY KEY (fingerprint, provider, model, community_id)
+    )
+  `
+  );
+
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_source_imports_hash ON source_imports(file_hash)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_conversations_source_import ON conversations(source_import_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_messages_conversation_order ON messages(conversation_id, order_index)");
@@ -218,6 +234,7 @@ export async function initializeSqliteSchema(db: DatabaseLike): Promise<void> {
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_nodes_ref ON graph_nodes(node_type, ref_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_edges_from ON graph_edges(from_node_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_edges_to ON graph_edges(to_node_id)");
+  await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_label_cache_lookup ON graph_label_cache(fingerprint, provider, model)");
 }
 
 async function execute(db: DatabaseLike, query: string, bindValues?: unknown[]): Promise<void> {

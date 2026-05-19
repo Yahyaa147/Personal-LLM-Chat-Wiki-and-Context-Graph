@@ -21,7 +21,8 @@ describe("context graph demo archive", () => {
       DEMO_ARCHIVE_MESSAGE_COUNT
     );
     expect(result.skippedConversationCount).toBe(0);
-    expect(result.conversations.map((conversation) => conversation.title)).toEqual([
+    const titles = result.conversations.map((conversation) => conversation.title);
+    expect(titles.slice(0, 6)).toEqual([
       "Manual RAG index decision",
       "Gemini free tier demo safety",
       "Source transparency panel",
@@ -29,6 +30,17 @@ describe("context graph demo archive", () => {
       "Local-first privacy posture",
       "Demo day checklist"
     ]);
+    expect(titles).toEqual(
+      expect.arrayContaining([
+        "Chunk size and overlap",
+        "Gemini key storage",
+        "Similarity scores and ranking",
+        "Import receipts",
+        "Semantic search meets evidence",
+        "Favorites meet Ask Archive"
+      ])
+    );
+    expect(new Set(titles).size).toBe(DEMO_ARCHIVE_CONVERSATION_COUNT);
   });
 
   it("imports through the normal pipeline and preserves duplicate detection", async () => {

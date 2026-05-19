@@ -1,6 +1,8 @@
 import type { ContextGraphRepository } from "../db/types";
 import type {
   ArchiveStats,
+  ConversationGraphOptions,
+  ConversationGraphSnapshot,
   ConversationDetail,
   ConversationSummary,
   ImportReceipt,
@@ -15,6 +17,7 @@ import type {
   SemanticSearchResult
 } from "../types";
 import { ImportService } from "./importService";
+import { GraphService } from "./graphService";
 import { RagService } from "./ragService";
 
 export interface AppStorage {
@@ -30,6 +33,7 @@ export interface AppStorage {
   toggleConversationFavorite(conversationId: string, isFavorite: boolean): Promise<void>;
   deleteConversation(conversationId: string): Promise<void>;
   searchMessages(query: string): Promise<SearchResult[]>;
+  getConversationGraph(options?: ConversationGraphOptions): Promise<ConversationGraphSnapshot>;
   getRagIndexStatus(): Promise<RagIndexStatus>;
   buildRagIndex(onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt>;
   semanticSearch(query: string): Promise<SemanticSearchResult[]>;
@@ -38,10 +42,12 @@ export interface AppStorage {
 
 export class AppService implements AppStorage {
   private readonly importService: ImportService;
+  private readonly graphService: GraphService;
   private readonly ragService: RagService;
 
   constructor(private readonly repository: ContextGraphRepository) {
     this.importService = new ImportService(repository);
+    this.graphService = new GraphService(repository);
     this.ragService = new RagService(repository);
   }
 
@@ -91,6 +97,10 @@ export class AppService implements AppStorage {
 
   searchMessages(query: string): Promise<SearchResult[]> {
     return this.repository.searchMessages(query);
+  }
+
+  getConversationGraph(options?: ConversationGraphOptions): Promise<ConversationGraphSnapshot> {
+    return this.graphService.getConversationGraph(options);
   }
 
   getRagIndexStatus(): Promise<RagIndexStatus> {

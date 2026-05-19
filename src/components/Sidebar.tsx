@@ -1,7 +1,7 @@
-import { Archive, BarChart3, BrainCircuit, Database, History, Search, Settings, Star, Upload } from "lucide-react";
+import { Archive, BarChart3, BrainCircuit, Database, History, Network, Search, Settings, Star, Upload } from "lucide-react";
 import clsx from "clsx";
 
-export type ViewKey = "import" | "imports" | "ask" | "conversations" | "favorites" | "search" | "stats" | "settings";
+export type ViewKey = "import" | "imports" | "ask" | "graph" | "conversations" | "favorites" | "search" | "stats" | "settings";
 
 type SidebarProps = {
   activeView: ViewKey;
@@ -13,6 +13,7 @@ const items = [
   { key: "import", label: "Import", icon: Upload },
   { key: "imports", label: "Imports", icon: History },
   { key: "ask", label: "Ask", icon: BrainCircuit },
+  { key: "graph", label: "Graph", icon: Network },
   { key: "conversations", label: "Conversations", icon: Archive },
   { key: "favorites", label: "Favorites", icon: Star },
   { key: "search", label: "Search", icon: Search },
