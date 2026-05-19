@@ -183,6 +183,7 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
                 <StatusPill>{answer.model}</StatusPill>
               </div>
               <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-800">{answer.answer}</p>
+              <AnswerEvidence answer={answer} />
               {answer.sources.length > 0 ? (
                 <div className="mt-5 space-y-3">
                   <h3 className="text-sm font-semibold text-slate-950">Sources</h3>
@@ -196,6 +197,86 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
         </section>
       </div>
     </main>
+  );
+}
+
+function AnswerEvidence({ answer }: { answer: RagAnswer }) {
+  const diagnostics = answer.diagnostics;
+
+  return (
+    <div className="mt-5 rounded-lg border border-line bg-slate-50 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold text-slate-950">Answer Evidence</h3>
+        <div className="flex flex-wrap gap-2">
+          <StatusPill tone={diagnostics.usageType === "provider" ? "success" : "neutral"}>
+            {diagnostics.usageType === "provider" ? "Provider usage" : diagnostics.usageType === "estimated" ? "Estimated usage" : "Usage unavailable"}
+          </StatusPill>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <EvidenceMetric label="Provider" value={answer.provider} detail={answer.model} />
+        <EvidenceMetric
+          label="Evidence"
+          value={diagnostics.hasEnoughEvidence ? "Enough" : "Insufficient"}
+          tone={diagnostics.hasEnoughEvidence ? "good" : "warn"}
+        />
+        <EvidenceMetric label="Chunks Searched" value={diagnostics.chunksSearched.toLocaleString()} />
+        <EvidenceMetric label="Sources Used" value={diagnostics.sourcesReturned.toLocaleString()} />
+        <EvidenceMetric label="Top Score" value={formatScore(diagnostics.topScore)} />
+        <EvidenceMetric label="Tokens" value={formatTokenUsage(answer.usage)} />
+      </div>
+
+      {diagnostics.topScores.length > 0 ? (
+        <div className="mt-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Top Retrieval Scores</p>
+          <div className="mt-2 space-y-2">
+            {diagnostics.topScores.slice(0, 4).map((score) => (
+              <div
+                key={`${score.sourceNumber}-${score.chunkId}`}
+                className="grid gap-2 rounded-md border border-line bg-white px-3 py-2 text-sm md:grid-cols-[56px_90px_1fr]"
+              >
+                <span className="font-semibold text-slate-950">[S{score.sourceNumber}]</span>
+                <span className="text-slate-600">{formatScore(score.score)}</span>
+                <span className="min-w-0 truncate text-slate-700">{score.conversationTitle}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-slate-600">No source chunks were strong enough to cite.</p>
+      )}
+    </div>
+  );
+}
+
+function EvidenceMetric({
+  label,
+  value,
+  detail,
+  tone = "neutral"
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: "neutral" | "good" | "warn";
+}) {
+  return (
+    <div className="rounded-lg border border-line bg-white p-3">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p
+        className={
+          tone === "good"
+            ? "mt-1 text-lg font-semibold text-emerald-700"
+            : tone === "warn"
+              ? "mt-1 text-lg font-semibold text-amber-700"
+              : "mt-1 text-lg font-semibold text-slate-950"
+        }
+      >
+        {value}
+      </p>
+      {detail ? <p className="mt-1 truncate text-xs text-slate-500">{detail}</p> : null}
+    </div>
   );
 }
 
@@ -229,4 +310,25 @@ function SourceCard({
       </span>
     </button>
   );
+}
+
+function formatScore(score?: number): string {
+  if (score === undefined) {
+    return "None";
+  }
+
+  return `${Math.round(score * 100)}%`;
+}
+
+function formatTokenUsage(usage?: RagAnswer["usage"]): string {
+  if (!usage) {
+    return "Unavailable";
+  }
+
+  if (usage.totalTokens !== undefined) {
+    return usage.totalTokens.toLocaleString();
+  }
+
+  const total = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  return total > 0 ? total.toLocaleString() : "Unavailable";
 }

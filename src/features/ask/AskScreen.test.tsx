@@ -67,6 +67,26 @@ describe("AskScreen", () => {
         provider: "Gemini",
         model: "gemini-2.5-flash-lite",
         generatedAt: "2024-01-01T00:00:02.000Z",
+        usage: {
+          inputTokens: 100,
+          outputTokens: 20,
+          totalTokens: 120
+        },
+        diagnostics: {
+          chunksSearched: 12,
+          sourcesReturned: 1,
+          hasEnoughEvidence: true,
+          topScore: 0.95,
+          topScores: [
+            {
+              sourceNumber: 1,
+              score: 0.95,
+              conversationTitle: "RAG planning",
+              chunkId: "chunk-1"
+            }
+          ],
+          usageType: "provider"
+        },
         sources: [
           {
             id: "S1",
@@ -97,8 +117,57 @@ describe("AskScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 
     expect(await screen.findByText("Use Gemini. [S1]")).toBeInTheDocument();
+    expect(screen.getByText("Answer Evidence")).toBeInTheDocument();
+    expect(screen.getByText("Provider usage")).toBeInTheDocument();
+    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(screen.getAllByText("95%").length).toBeGreaterThan(0);
+    expect(screen.getByText("120")).toBeInTheDocument();
     const source = screen.getByRole("button", { name: /rag planning/i });
     fireEvent.click(source);
     expect(onOpenConversation).toHaveBeenCalledWith("conv-1", "msg-1");
+  });
+
+  it("renders insufficient evidence diagnostics when no sources are returned", async () => {
+    const storage = {
+      getRagIndexStatus: vi.fn().mockResolvedValue({
+        provider: "Gemini",
+        embeddingModel: "gemini-embedding-001",
+        answerModel: "gemini-2.5-flash-lite",
+        hasApiKey: true,
+        totalChunks: 5,
+        embeddedChunks: 5,
+        missingChunks: 0,
+        staleChunks: 0,
+        ready: true
+      }),
+      askArchive: vi.fn().mockResolvedValue({
+        question: "Unknown topic?",
+        answer: "I do not have enough indexed archive context to answer that yet.",
+        status: "insufficient_context",
+        provider: "Gemini",
+        model: "gemini-2.5-flash-lite",
+        generatedAt: "2024-01-01T00:00:02.000Z",
+        diagnostics: {
+          chunksSearched: 5,
+          sourcesReturned: 0,
+          hasEnoughEvidence: false,
+          topScores: [],
+          usageType: "unavailable"
+        },
+        sources: []
+      })
+    } as unknown as AppStorage;
+
+    render(<AskScreen storage={storage} onOpenConversation={vi.fn()} />);
+
+    fireEvent.change(await screen.findByPlaceholderText(/Ask what your archive says/i), {
+      target: { value: "Unknown topic?" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByText("Answer Evidence")).toBeInTheDocument();
+    expect(screen.getByText("Insufficient")).toBeInTheDocument();
+    expect(screen.getByText("Usage unavailable")).toBeInTheDocument();
+    expect(screen.getByText("No source chunks were strong enough to cite.")).toBeInTheDocument();
   });
 });

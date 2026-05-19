@@ -5,6 +5,7 @@ import type {
   ChunkEmbeddingRecord,
   RagAnswer,
   RagAnswerModel,
+  RagAnswerDiagnostics,
   RagIndexProgress,
   RagIndexReceipt,
   RagIndexStatus,
@@ -104,9 +105,7 @@ export class RagService {
     }
 
     await this.requireProviderReady();
-    const [queryVector] = await this.provider.embedTexts([trimmed]);
-    const chunks = await this.repository.listEmbeddedChunks(this.provider.name, GEMINI_EMBEDDING_MODEL);
-    return rankChunks(queryVector, chunks, limit);
+    return (await this.retrieveSources(trimmed, limit)).sources;
   }
 
   async askArchive(question: string): Promise<RagAnswer> {
@@ -122,11 +121,14 @@ export class RagService {
         status: "not_ready",
         provider: this.provider.name,
         model,
-        generatedAt
+        generatedAt,
+        diagnostics: emptyDiagnostics()
       };
     }
 
-    const sources = await this.semanticSearch(trimmed, ASK_SOURCE_LIMIT);
+    await this.requireProviderReady();
+    const retrieval = await this.retrieveSources(trimmed, ASK_SOURCE_LIMIT);
+    const sources = retrieval.sources;
     if (sources.length === 0) {
       return {
         question: trimmed,
@@ -135,23 +137,68 @@ export class RagService {
         status: "insufficient_context",
         provider: this.provider.name,
         model,
-        generatedAt
+        generatedAt,
+        diagnostics: {
+          ...retrieval.diagnostics,
+          hasEnoughEvidence: false,
+          usageType: "unavailable"
+        }
       };
     }
 
     const prompt = buildGroundedPrompt(trimmed, sources);
     const generated = await this.provider.generateAnswer(prompt, model);
     const answer = generated.text.trim();
+    const status = answer ? "answered" : "insufficient_context";
+    const usage = generated.usage ?? estimateUsage(prompt, answer);
 
     return {
       question: trimmed,
       answer: answer || "I do not have enough source evidence to answer that.",
       sources,
-      status: answer ? "answered" : "insufficient_context",
+      status,
       provider: this.provider.name,
       model,
       generatedAt,
-      usage: generated.usage
+      usage,
+      diagnostics: {
+        ...retrieval.diagnostics,
+        hasEnoughEvidence: status === "answered" && sources.length > 0,
+        usageType: generated.usage ? "provider" : "estimated"
+      }
+    };
+  }
+
+  private async retrieveSources(
+    query: string,
+    limit: number
+  ): Promise<{ sources: RagSource[]; diagnostics: RagAnswerDiagnostics }> {
+    const chunks = await this.repository.listEmbeddedChunks(this.provider.name, GEMINI_EMBEDDING_MODEL);
+    if (chunks.length === 0) {
+      return {
+        sources: [],
+        diagnostics: emptyDiagnostics()
+      };
+    }
+
+    const [queryVector] = await this.provider.embedTexts([query]);
+    const sources = rankChunks(queryVector, chunks, limit);
+
+    return {
+      sources,
+      diagnostics: {
+        chunksSearched: chunks.length,
+        sourcesReturned: sources.length,
+        hasEnoughEvidence: false,
+        topScore: sources[0]?.score,
+        topScores: sources.map((source) => ({
+          sourceNumber: source.sourceNumber,
+          score: source.score,
+          conversationTitle: source.conversationTitle,
+          chunkId: source.chunkId
+        })),
+        usageType: "unavailable"
+      }
     };
   }
 
@@ -169,6 +216,35 @@ export class RagService {
       throw new Error("Add a Gemini API key in Settings before using RAG.");
     }
   }
+}
+
+function emptyDiagnostics(): RagAnswerDiagnostics {
+  return {
+    chunksSearched: 0,
+    sourcesReturned: 0,
+    hasEnoughEvidence: false,
+    topScores: [],
+    usageType: "unavailable"
+  };
+}
+
+function estimateUsage(prompt: string, answer: string): RagAnswer["usage"] {
+  const inputTokens = approximateTokenCount(prompt);
+  const outputTokens = approximateTokenCount(answer);
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens
+  };
+}
+
+function approximateTokenCount(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return 0;
+  }
+
+  return Math.max(1, Math.ceil(trimmed.length / 4));
 }
 
 export function cosineSimilarity(left: number[], right: number[]): number {

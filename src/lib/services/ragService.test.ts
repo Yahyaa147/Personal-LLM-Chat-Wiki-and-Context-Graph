@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MemoryContextGraphRepository } from "../db/memoryRepository";
-import type { RagAiProvider } from "./ragProvider";
+import type { RagAiProvider, RagGenerateResult } from "./ragProvider";
 import { RagService, buildGroundedPrompt, cosineSimilarity, rankChunks } from "./ragService";
 
 describe("RagService utilities", () => {
@@ -88,6 +88,26 @@ describe("RagService", () => {
     });
     expect(answer.status).toBe("answered");
     expect(answer.answer).toContain("[S1]");
+    expect(answer.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 8,
+      totalTokens: 18
+    });
+    expect(answer.diagnostics).toMatchObject({
+      chunksSearched: 1,
+      sourcesReturned: 1,
+      hasEnoughEvidence: true,
+      usageType: "provider"
+    });
+    expect(answer.diagnostics.topScore).toBeCloseTo(0.97, 2);
+    expect(answer.diagnostics.topScores).toEqual([
+      expect.objectContaining({
+        sourceNumber: 1,
+        conversationTitle: "RAG plan",
+        chunkId: "chunk-1"
+      })
+    ]);
+    expect(answer.diagnostics.topScores[0]?.score).toBeCloseTo(0.97, 2);
     expect(answer.sources[0]).toMatchObject({
       conversationTitle: "RAG plan",
       chunkId: "chunk-1"
@@ -103,6 +123,27 @@ describe("RagService", () => {
 
     expect(answer.status).toBe("insufficient_context");
     expect(answer.sources).toEqual([]);
+    expect(answer.diagnostics).toMatchObject({
+      chunksSearched: 0,
+      sourcesReturned: 0,
+      hasEnoughEvidence: false,
+      topScores: [],
+      usageType: "unavailable"
+    });
+  });
+
+  it("estimates token usage when the provider does not return metadata", async () => {
+    const repository = await buildRepository();
+    const service = new RagService(repository, new NoUsageProvider());
+
+    await service.buildIndex();
+    const answer = await service.askArchive("What provider should we use?");
+
+    expect(answer.status).toBe("answered");
+    expect(answer.usage?.inputTokens).toBeGreaterThan(0);
+    expect(answer.usage?.outputTokens).toBeGreaterThan(0);
+    expect(answer.usage?.totalTokens).toBe((answer.usage?.inputTokens ?? 0) + (answer.usage?.outputTokens ?? 0));
+    expect(answer.diagnostics.usageType).toBe("estimated");
   });
 });
 
@@ -117,7 +158,7 @@ class TestProvider implements RagAiProvider {
     return texts.map((text) => (text.toLowerCase().includes("gemini") ? [1, 0] : [0.8, 0.2]));
   }
 
-  async generateAnswer() {
+  async generateAnswer(): Promise<RagGenerateResult> {
     return {
       text: "Use Gemini for the RAG demo. [S1]",
       usage: {
@@ -130,6 +171,14 @@ class TestProvider implements RagAiProvider {
 
   async testConnection() {
     return;
+  }
+}
+
+class NoUsageProvider extends TestProvider {
+  async generateAnswer(): Promise<RagGenerateResult> {
+    return {
+      text: "Use Gemini for the RAG demo. [S1]"
+    };
   }
 }
 

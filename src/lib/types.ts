@@ -200,6 +200,20 @@ export type RagSource = {
 
 export type SemanticSearchResult = RagSource;
 
+export type RagAnswerDiagnostics = {
+  chunksSearched: number;
+  sourcesReturned: number;
+  hasEnoughEvidence: boolean;
+  topScore?: number;
+  topScores: {
+    sourceNumber: number;
+    score: number;
+    conversationTitle: string;
+    chunkId: string;
+  }[];
+  usageType: "provider" | "estimated" | "unavailable";
+};
+
 export type RagAnswer = {
   question: string;
   answer: string;
@@ -213,6 +227,7 @@ export type RagAnswer = {
     outputTokens?: number;
     totalTokens?: number;
   };
+  diagnostics: RagAnswerDiagnostics;
 };
 
 export type ImportReceipt = {
