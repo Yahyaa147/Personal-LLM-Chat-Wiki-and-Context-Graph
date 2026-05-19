@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import { MemoryContextGraphRepository } from "../db/memoryRepository";
+import type { RagAiProvider } from "./ragProvider";
+import { RagService, buildGroundedPrompt, cosineSimilarity, rankChunks } from "./ragService";
+
+describe("RagService utilities", () => {
+  it("ranks chunks by cosine similarity", () => {
+    const results = rankChunks(
+      [1, 0],
+      [
+        {
+          id: "chunk-low",
+          conversationId: "conv-low",
+          text: "Less relevant",
+          tokenCount: 2,
+          contentHash: "hash-low",
+          conversationTitle: "Low",
+          role: "assistant",
+          vector: [0, 1],
+          dimensions: 2,
+          embeddedAt: "2024-01-01T00:00:00.000Z"
+        },
+        {
+          id: "chunk-high",
+          conversationId: "conv-high",
+          text: "Most relevant",
+          tokenCount: 2,
+          contentHash: "hash-high",
+          conversationTitle: "High",
+          role: "user",
+          vector: [1, 0],
+          dimensions: 2,
+          embeddedAt: "2024-01-01T00:00:00.000Z"
+        }
+      ],
+      2
+    );
+
+    expect(cosineSimilarity([1, 0], [1, 0])).toBe(1);
+    expect(results.map((result) => result.chunkId)).toEqual(["chunk-high"]);
+    expect(results[0]).toMatchObject({
+      id: "S1",
+      sourceNumber: 1,
+      conversationTitle: "High"
+    });
+  });
+
+  it("constructs a grounded prompt with source ids", () => {
+    const prompt = buildGroundedPrompt("What was decided?", [
+      {
+        id: "S1",
+        sourceNumber: 1,
+        chunkId: "chunk-1",
+        conversationId: "conv-1",
+        conversationTitle: "Planning",
+        messageId: "msg-1",
+        role: "assistant",
+        snippet: "Use Gemini.",
+        text: "Use Gemini for demo-safe RAG.",
+        score: 0.9
+      }
+    ]);
+
+    expect(prompt).toContain("Use only the sources below");
+    expect(prompt).toContain("[S1]");
+    expect(prompt).toContain("What was decided?");
+    expect(prompt).toContain("Use Gemini for demo-safe RAG.");
+  });
+});
+
+describe("RagService", () => {
+  it("builds an index and answers with cited sources", async () => {
+    const repository = await buildRepository();
+    const provider = new TestProvider();
+    const service = new RagService(repository, provider);
+
+    const receipt = await service.buildIndex();
+    const status = await service.getIndexStatus();
+    const answer = await service.askArchive("What provider should we use?");
+
+    expect(receipt.embeddedChunks).toBe(1);
+    expect(status).toMatchObject({
+      totalChunks: 1,
+      embeddedChunks: 1,
+      missingChunks: 0,
+      staleChunks: 0,
+      ready: true
+    });
+    expect(answer.status).toBe("answered");
+    expect(answer.answer).toContain("[S1]");
+    expect(answer.sources[0]).toMatchObject({
+      conversationTitle: "RAG plan",
+      chunkId: "chunk-1"
+    });
+  });
+
+  it("returns insufficient context when no indexed chunks exist", async () => {
+    const repository = new MemoryContextGraphRepository();
+    await repository.initialize();
+    const service = new RagService(repository, new TestProvider());
+
+    const answer = await service.askArchive("Anything here?");
+
+    expect(answer.status).toBe("insufficient_context");
+    expect(answer.sources).toEqual([]);
+  });
+});
+
+class TestProvider implements RagAiProvider {
+  readonly name = "Mock" as const;
+
+  async hasApiKey() {
+    return true;
+  }
+
+  async embedTexts(texts: string[]) {
+    return texts.map((text) => (text.toLowerCase().includes("gemini") ? [1, 0] : [0.8, 0.2]));
+  }
+
+  async generateAnswer() {
+    return {
+      text: "Use Gemini for the RAG demo. [S1]",
+      usage: {
+        inputTokens: 10,
+        outputTokens: 8,
+        totalTokens: 18
+      }
+    };
+  }
+
+  async testConnection() {
+    return;
+  }
+}
+
+async function buildRepository() {
+  const repository = new MemoryContextGraphRepository();
+  await repository.initialize();
+  await repository.createSourceImport({
+    id: "import-1",
+    source: "Claude",
+    fileName: "demo.json",
+    fileHash: "hash-1",
+    status: "imported",
+    importedAt: "2024-01-01T00:00:00.000Z"
+  });
+  await repository.saveConversation({
+    id: "conv-1",
+    sourceImportId: "import-1",
+    source: "Claude",
+    title: "RAG plan",
+    messageCount: 1,
+    importedAt: "2024-01-01T00:00:00.000Z"
+  });
+  await repository.saveMessages([
+    {
+      id: "msg-1",
+      conversationId: "conv-1",
+      role: "assistant",
+      content: "Use Gemini for demo-safe RAG.",
+      orderIndex: 0,
+      contentHash: "message-hash-1"
+    }
+  ]);
+  await repository.saveChunks([
+    {
+      id: "chunk-1",
+      conversationId: "conv-1",
+      messageId: "msg-1",
+      chunkIndex: 0,
+      text: "assistant: Use Gemini for demo-safe RAG.",
+      tokenCount: 8,
+      contentHash: "chunk-hash-1",
+      startMessageOrder: 0,
+      endMessageOrder: 0,
+      createdAt: "2024-01-01T00:00:00.000Z"
+    }
+  ]);
+  return repository;
+}

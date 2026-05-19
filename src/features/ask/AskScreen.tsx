@@ -1,0 +1,232 @@
+import { AlertTriangle, ArrowRight, BrainCircuit, Loader2, RefreshCw, Send } from "lucide-react";
+import { useEffect, useState } from "react";
+import { PageHeader } from "../../components/PageHeader";
+import { StatusPill } from "../../components/StatusPill";
+import type { AppStorage } from "../../lib/database";
+import { formatDate, roleLabel } from "../../lib/format";
+import type { RagAnswer, RagIndexProgress, RagIndexReceipt, RagIndexStatus, RagSource } from "../../lib/types";
+
+type AskScreenProps = {
+  storage: AppStorage;
+  onOpenConversation: (conversationId: string, messageId?: string) => void;
+};
+
+export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
+  const [status, setStatus] = useState<RagIndexStatus | undefined>();
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<RagAnswer | undefined>();
+  const [receipt, setReceipt] = useState<RagIndexReceipt | undefined>();
+  const [progress, setProgress] = useState<RagIndexProgress | undefined>();
+  const [isLoadingStatus, setIsLoadingStatus] = useState(false);
+  const [isIndexing, setIsIndexing] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+
+  async function refreshStatus() {
+    setIsLoadingStatus(true);
+    setError(undefined);
+
+    try {
+      setStatus(await storage.getRagIndexStatus());
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Could not load the RAG index status.");
+    } finally {
+      setIsLoadingStatus(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [storage]);
+
+  async function buildIndex() {
+    setIsIndexing(true);
+    setError(undefined);
+    setReceipt(undefined);
+    setProgress(undefined);
+
+    try {
+      const nextReceipt = await storage.buildRagIndex((nextProgress) => setProgress(nextProgress));
+      setReceipt(nextReceipt);
+      setStatus(await storage.getRagIndexStatus());
+    } catch (indexError) {
+      setError(indexError instanceof Error ? indexError.message : "Could not build the RAG index.");
+    } finally {
+      setIsIndexing(false);
+    }
+  }
+
+  async function askArchive() {
+    const trimmed = question.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    setIsAsking(true);
+    setError(undefined);
+    setAnswer(undefined);
+
+    try {
+      setAnswer(await storage.askArchive(trimmed));
+    } catch (askError) {
+      setError(askError instanceof Error ? askError.message : "Could not ask the archive.");
+    } finally {
+      setIsAsking(false);
+    }
+  }
+
+  return (
+    <main className="flex h-screen min-w-0 flex-1 flex-col">
+      <PageHeader
+        eyebrow="Ask"
+        title="Ask Archive"
+        description="Ask a question and get a grounded answer from indexed conversation chunks."
+      />
+
+      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+        <section className="max-w-5xl space-y-5">
+          <section className="rounded-lg border border-line bg-white p-5 shadow-soft">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-slate-950">RAG Index</h2>
+                  {status ? (
+                    <StatusPill tone={status.ready ? "success" : status.hasApiKey ? "warning" : "danger"}>
+                      {status.ready ? "Ready" : status.hasApiKey ? "Needs indexing" : "Needs API key"}
+                    </StatusPill>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  {status
+                    ? `${status.embeddedChunks.toLocaleString()} of ${status.totalChunks.toLocaleString()} chunks indexed with ${status.embeddingModel}.`
+                    : "Loading index status..."}
+                </p>
+                {status?.lastEmbeddedAt ? (
+                  <p className="mt-1 text-xs text-slate-500">Last indexed {formatDate(status.lastEmbeddedAt)}</p>
+                ) : null}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void refreshStatus()}
+                  disabled={isLoadingStatus || isIndexing}
+                  className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void buildIndex()}
+                  disabled={isIndexing || !status?.hasApiKey || status.totalChunks === 0}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isIndexing ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <BrainCircuit size={15} aria-hidden="true" />}
+                  {isIndexing ? "Indexing..." : "Build RAG Index"}
+                </button>
+              </div>
+            </div>
+
+            {status && !status.hasApiKey ? (
+              <div className="mt-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+                <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                Add a Gemini API key in Settings before building the real RAG index.
+              </div>
+            ) : null}
+            {progress ? (
+              <p className="mt-4 text-sm text-slate-600">
+                Indexed {progress.embeddedChunks.toLocaleString()} chunks
+                {progress.totalBatches > 0 ? ` across ${progress.currentBatch} of ${progress.totalBatches} batches` : ""}.
+              </p>
+            ) : null}
+            {receipt ? (
+              <p className="mt-4 text-sm text-emerald-700">
+                Indexed {receipt.embeddedChunks.toLocaleString()} chunks. Missing: {receipt.missingChunks.toLocaleString()}.
+                Stale: {receipt.staleChunks.toLocaleString()}.
+              </p>
+            ) : null}
+          </section>
+
+          <section className="rounded-lg border border-line bg-white p-5 shadow-soft">
+            <label className="block">
+              <span className="text-sm font-semibold text-slate-950">Question</span>
+              <textarea
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                rows={4}
+                placeholder="Ask what your archive says about a topic, decision, or idea..."
+                className="mt-3 w-full resize-none rounded-lg border border-line bg-slate-50 px-3 py-3 text-sm leading-6 text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:bg-white"
+              />
+            </label>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">Answers are constrained to retrieved source chunks and cite source IDs.</p>
+              <button
+                type="button"
+                onClick={() => void askArchive()}
+                disabled={isAsking || !status?.ready || question.trim().length === 0}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isAsking ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
+                {isAsking ? "Asking..." : "Ask"}
+              </button>
+            </div>
+          </section>
+
+          {error ? <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</section> : null}
+
+          {answer ? (
+            <section className="rounded-lg border border-line bg-white p-5 shadow-soft">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-950">Answer</h2>
+                <StatusPill tone={answer.status === "answered" ? "success" : "warning"}>{answer.status.replace("_", " ")}</StatusPill>
+                <StatusPill>{answer.model}</StatusPill>
+              </div>
+              <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-800">{answer.answer}</p>
+              {answer.sources.length > 0 ? (
+                <div className="mt-5 space-y-3">
+                  <h3 className="text-sm font-semibold text-slate-950">Sources</h3>
+                  {answer.sources.map((source) => (
+                    <SourceCard key={source.id} source={source} onOpenConversation={onOpenConversation} />
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function SourceCard({
+  source,
+  onOpenConversation
+}: {
+  source: RagSource;
+  onOpenConversation: (conversationId: string, messageId?: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenConversation(source.conversationId, source.messageId)}
+      className="w-full rounded-lg border border-line bg-slate-50 p-4 text-left transition hover:border-slate-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-slate-500">S{source.sourceNumber}</p>
+          <h3 className="mt-1 break-words text-sm font-semibold text-slate-950">{source.conversationTitle}</h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusPill>{roleLabel(source.role)}</StatusPill>
+          <StatusPill>{Math.round(source.score * 100)}% match</StatusPill>
+          {source.date ? <span className="text-xs text-slate-500">{formatDate(source.date)}</span> : null}
+        </div>
+      </div>
+      <p className="mt-3 text-sm leading-6 text-slate-700">{source.snippet}</p>
+      <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+        Open source <ArrowRight size={13} aria-hidden="true" />
+      </span>
+    </button>
+  );
+}

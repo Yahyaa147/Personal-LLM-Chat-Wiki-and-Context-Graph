@@ -1,0 +1,228 @@
+export type ChatSource = "Claude" | "ChatGPT" | "Gemini";
+
+export type MessageRole = "user" | "assistant" | "system" | "tool" | "unknown";
+
+export type NormalizedMessage = {
+  role: MessageRole;
+  content: string;
+  createdAt?: string;
+  orderIndex: number;
+};
+
+export type NormalizedConversation = {
+  source: ChatSource;
+  externalId?: string;
+  title: string;
+  createdAt?: string;
+  updatedAt?: string;
+  rawJson?: unknown;
+  messages: NormalizedMessage[];
+};
+
+export type ParsedConversation = NormalizedConversation;
+
+export type ClaudeParseResult = {
+  conversations: ParsedConversation[];
+  topLevelKeys: string[];
+  detectedMessageFields: string[];
+  warnings: string[];
+  skippedConversationCount: number;
+  skippedConversationReasons: string[];
+  parserVersion: string;
+};
+
+export type ImportPreview = {
+  topLevelKeys: string[];
+  detectedConversationCount: number;
+  firstConversation?: {
+    title: string;
+    externalId?: string;
+    messageCount: number;
+    preview: string;
+  };
+  detectedMessageFields: string[];
+  warnings: string[];
+};
+
+export type PickedImportFile = {
+  filename: string;
+  path?: string;
+  text: string;
+};
+
+export type PreparedImport = {
+  source: ChatSource;
+  fileName: string;
+  rawFilePath?: string;
+  rawContent: string;
+  fileHash: string;
+  parserVersion: string;
+  conversations: NormalizedConversation[];
+  skippedConversationCount: number;
+  skippedConversationReasons: string[];
+  preview: ImportPreview;
+};
+
+export type ConversationSummary = {
+  id: string;
+  sourceType: string;
+  filename: string;
+  title: string;
+  createdAt?: string;
+  updatedAt?: string;
+  messageCount: number;
+  isFavorite: boolean;
+  preview: string;
+};
+
+export type ImportSummary = {
+  id: string;
+  source: ChatSource;
+  filename: string;
+  importedAt: string;
+  conversationCount: number;
+  messageCount: number;
+  chunkCount: number;
+};
+
+export type ArchiveStats = {
+  overview: {
+    importCount: number;
+    conversationCount: number;
+    messageCount: number;
+    chunkCount: number;
+    favoriteConversationCount: number;
+  };
+  sourceBreakdown: {
+    source: string;
+    conversationCount: number;
+  }[];
+  messagesByRole: {
+    role: "user" | "assistant" | "other";
+    messageCount: number;
+  }[];
+  topConversations: {
+    id: string;
+    title: string;
+    sourceType: string;
+    messageCount: number;
+  }[];
+  recentImports: ImportSummary[];
+  dataQuality: {
+    emptyConversationCount: number;
+    emptyImportCount: number;
+    zeroMessageImportCount: number;
+    noPreviewConversationCount: number;
+    untitledConversationCount: number;
+    invalidImportRecordCount: number;
+  };
+};
+
+export type StoredMessage = {
+  id: string;
+  conversationId: string;
+  role: MessageRole;
+  content: string;
+  createdAt?: string;
+  orderIndex: number;
+};
+
+export type ConversationDetail = ConversationSummary & {
+  externalId?: string;
+  importedAt: string;
+  messages: StoredMessage[];
+};
+
+export type SearchResult = {
+  conversationId: string;
+  conversationTitle: string;
+  messageId: string;
+  role: MessageRole;
+  matchedField: "title" | "content";
+  date?: string;
+  snippet: string;
+};
+
+export type RagAnswerModel = "gemini-2.5-flash-lite" | "gemini-2.5-flash";
+
+export type ChunkEmbeddingRecord = {
+  chunkId: string;
+  provider: "Gemini" | "Mock";
+  model: string;
+  dimensions: number;
+  vector: number[];
+  contentHash: string;
+  embeddedAt: string;
+};
+
+export type RagIndexStatus = {
+  provider: "Gemini" | "Mock";
+  embeddingModel: string;
+  answerModel: RagAnswerModel;
+  hasApiKey: boolean;
+  totalChunks: number;
+  embeddedChunks: number;
+  missingChunks: number;
+  staleChunks: number;
+  ready: boolean;
+  lastEmbeddedAt?: string;
+};
+
+export type RagIndexProgress = {
+  embeddedChunks: number;
+  totalChunks: number;
+  currentBatch: number;
+  totalBatches: number;
+};
+
+export type RagIndexReceipt = {
+  totalChunks: number;
+  embeddedChunks: number;
+  missingChunks: number;
+  staleChunks: number;
+  startedAt: string;
+  completedAt: string;
+};
+
+export type RagSource = {
+  id: string;
+  sourceNumber: number;
+  chunkId: string;
+  conversationId: string;
+  conversationTitle: string;
+  messageId?: string;
+  role: MessageRole;
+  date?: string;
+  snippet: string;
+  text: string;
+  score: number;
+};
+
+export type SemanticSearchResult = RagSource;
+
+export type RagAnswer = {
+  question: string;
+  answer: string;
+  sources: RagSource[];
+  status: "answered" | "insufficient_context" | "not_ready" | "error";
+  provider: "Gemini" | "Mock";
+  model: RagAnswerModel;
+  generatedAt: string;
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+    totalTokens?: number;
+  };
+};
+
+export type ImportReceipt = {
+  sourceId: string;
+  conversationCount: number;
+  messageCount: number;
+  chunkCount: number;
+  skippedConversationCount: number;
+  skippedMessageCount: number;
+  skippedConversationReasons?: string[];
+  duplicateSourceId?: string;
+  replacedIncompleteDuplicate?: boolean;
+};

@@ -1,0 +1,111 @@
+import type { ContextGraphRepository } from "../db/types";
+import type {
+  ArchiveStats,
+  ConversationDetail,
+  ConversationSummary,
+  ImportReceipt,
+  ImportSummary,
+  PickedImportFile,
+  PreparedImport,
+  RagAnswer,
+  RagIndexProgress,
+  RagIndexReceipt,
+  RagIndexStatus,
+  SearchResult,
+  SemanticSearchResult
+} from "../types";
+import { ImportService } from "./importService";
+import { RagService } from "./ragService";
+
+export interface AppStorage {
+  previewImport(file: PickedImportFile): Promise<PreparedImport>;
+  confirmImport(preparedImport: PreparedImport): Promise<ImportReceipt>;
+  getArchiveStats(): Promise<ArchiveStats>;
+  listImports(): Promise<ImportSummary[]>;
+  getImportDetails(importId: string): Promise<ImportSummary | undefined>;
+  deleteImport(importId: string): Promise<void>;
+  listConversations(): Promise<ConversationSummary[]>;
+  getConversationsByImport(importId: string): Promise<ConversationSummary[]>;
+  getConversation(id: string): Promise<ConversationDetail | undefined>;
+  toggleConversationFavorite(conversationId: string, isFavorite: boolean): Promise<void>;
+  deleteConversation(conversationId: string): Promise<void>;
+  searchMessages(query: string): Promise<SearchResult[]>;
+  getRagIndexStatus(): Promise<RagIndexStatus>;
+  buildRagIndex(onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt>;
+  semanticSearch(query: string): Promise<SemanticSearchResult[]>;
+  askArchive(question: string): Promise<RagAnswer>;
+}
+
+export class AppService implements AppStorage {
+  private readonly importService: ImportService;
+  private readonly ragService: RagService;
+
+  constructor(private readonly repository: ContextGraphRepository) {
+    this.importService = new ImportService(repository);
+    this.ragService = new RagService(repository);
+  }
+
+  previewImport(file: PickedImportFile): Promise<PreparedImport> {
+    return this.importService.previewFile(file);
+  }
+
+  confirmImport(preparedImport: PreparedImport): Promise<ImportReceipt> {
+    return this.importService.confirmImport(preparedImport);
+  }
+
+  getArchiveStats(): Promise<ArchiveStats> {
+    return this.repository.getArchiveStats();
+  }
+
+  listImports(): Promise<ImportSummary[]> {
+    return this.repository.listImports();
+  }
+
+  getImportDetails(importId: string): Promise<ImportSummary | undefined> {
+    return this.repository.getImportDetails(importId);
+  }
+
+  deleteImport(importId: string): Promise<void> {
+    return this.repository.deleteImport(importId);
+  }
+
+  listConversations(): Promise<ConversationSummary[]> {
+    return this.repository.listConversations();
+  }
+
+  getConversationsByImport(importId: string): Promise<ConversationSummary[]> {
+    return this.repository.getConversationsByImport(importId);
+  }
+
+  getConversation(id: string): Promise<ConversationDetail | undefined> {
+    return this.repository.getConversation(id);
+  }
+
+  toggleConversationFavorite(conversationId: string, isFavorite: boolean): Promise<void> {
+    return this.repository.toggleConversationFavorite(conversationId, isFavorite);
+  }
+
+  deleteConversation(conversationId: string): Promise<void> {
+    return this.repository.deleteConversation(conversationId);
+  }
+
+  searchMessages(query: string): Promise<SearchResult[]> {
+    return this.repository.searchMessages(query);
+  }
+
+  getRagIndexStatus(): Promise<RagIndexStatus> {
+    return this.ragService.getIndexStatus();
+  }
+
+  buildRagIndex(onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt> {
+    return this.ragService.buildIndex(onProgress);
+  }
+
+  semanticSearch(query: string): Promise<SemanticSearchResult[]> {
+    return this.ragService.semanticSearch(query);
+  }
+
+  askArchive(question: string): Promise<RagAnswer> {
+    return this.ragService.askArchive(question);
+  }
+}

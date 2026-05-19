@@ -1,0 +1,104 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { AppStorage } from "../../lib/database";
+import { AskScreen } from "./AskScreen";
+
+describe("AskScreen", () => {
+  it("shows setup state when no Gemini key is configured", async () => {
+    const storage = {
+      getRagIndexStatus: vi.fn().mockResolvedValue({
+        provider: "Gemini",
+        embeddingModel: "gemini-embedding-001",
+        answerModel: "gemini-2.5-flash-lite",
+        hasApiKey: false,
+        totalChunks: 3,
+        embeddedChunks: 0,
+        missingChunks: 3,
+        staleChunks: 0,
+        ready: false
+      })
+    } as unknown as AppStorage;
+
+    render(<AskScreen storage={storage} onOpenConversation={vi.fn()} />);
+
+    expect(await screen.findByText("Needs API key")).toBeInTheDocument();
+    expect(screen.getByText(/Add a Gemini API key/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Build RAG Index/i })).toBeDisabled();
+  });
+
+  it("builds the index and renders an answer with source cards", async () => {
+    const storage = {
+      getRagIndexStatus: vi
+        .fn()
+        .mockResolvedValueOnce({
+          provider: "Gemini",
+          embeddingModel: "gemini-embedding-001",
+          answerModel: "gemini-2.5-flash-lite",
+          hasApiKey: true,
+          totalChunks: 1,
+          embeddedChunks: 0,
+          missingChunks: 1,
+          staleChunks: 0,
+          ready: false
+        })
+        .mockResolvedValue({
+          provider: "Gemini",
+          embeddingModel: "gemini-embedding-001",
+          answerModel: "gemini-2.5-flash-lite",
+          hasApiKey: true,
+          totalChunks: 1,
+          embeddedChunks: 1,
+          missingChunks: 0,
+          staleChunks: 0,
+          ready: true
+        }),
+      buildRagIndex: vi.fn().mockResolvedValue({
+        totalChunks: 1,
+        embeddedChunks: 1,
+        missingChunks: 0,
+        staleChunks: 0,
+        startedAt: "2024-01-01T00:00:00.000Z",
+        completedAt: "2024-01-01T00:00:01.000Z"
+      }),
+      askArchive: vi.fn().mockResolvedValue({
+        question: "What provider?",
+        answer: "Use Gemini. [S1]",
+        status: "answered",
+        provider: "Gemini",
+        model: "gemini-2.5-flash-lite",
+        generatedAt: "2024-01-01T00:00:02.000Z",
+        sources: [
+          {
+            id: "S1",
+            sourceNumber: 1,
+            chunkId: "chunk-1",
+            conversationId: "conv-1",
+            conversationTitle: "RAG planning",
+            messageId: "msg-1",
+            role: "assistant",
+            snippet: "Use Gemini.",
+            text: "Use Gemini.",
+            score: 0.95
+          }
+        ]
+      })
+    } as unknown as AppStorage;
+    const onOpenConversation = vi.fn();
+
+    render(<AskScreen storage={storage} onOpenConversation={onOpenConversation} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Build RAG Index/i }));
+    await waitFor(() => expect(storage.buildRagIndex).toHaveBeenCalled());
+    expect(await screen.findByText(/Indexed 1 chunks/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText(/Ask what your archive says/i), {
+      target: { value: "What provider?" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByText("Use Gemini. [S1]")).toBeInTheDocument();
+    const source = screen.getByRole("button", { name: /rag planning/i });
+    fireEvent.click(source);
+    expect(onOpenConversation).toHaveBeenCalledWith("conv-1", "msg-1");
+  });
+});

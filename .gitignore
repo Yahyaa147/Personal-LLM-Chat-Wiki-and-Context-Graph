@@ -1,0 +1,15 @@
+node_modules/
+dist/
+src-tauri/target/
+
+sample-data/
+exports/
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!src-tauri/tauri.conf.json
+!src-tauri/capabilities/*.json
+*.sqlite
+*.db
+.env
