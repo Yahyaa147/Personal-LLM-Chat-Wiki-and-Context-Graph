@@ -299,7 +299,7 @@ function GraphControls({
             onChange={(event) => onIncludeAiLabelsChange(event.target.checked)}
             className="h-4 w-4 rounded border-slate-300 text-slate-900"
           />
-          AI community labels
+          AI cluster names
         </label>
 
         <GraphSummary snapshot={snapshot} />
@@ -326,7 +326,7 @@ function GraphSummary({ snapshot }: { snapshot?: ConversationGraphSnapshot }) {
       <dl className="grid grid-cols-2 gap-3 text-xs">
         <Metric label="Nodes" value={snapshot.nodes.length.toLocaleString()} />
         <Metric label="Edges" value={snapshot.edges.length.toLocaleString()} />
-        <Metric label="Communities" value={snapshot.stats.communityCount.toLocaleString()} />
+        <Metric label="Clusters" value={snapshot.stats.communityCount.toLocaleString()} />
         <Metric label="Chunks" value={snapshot.stats.embeddedChunks.toLocaleString()} />
       </dl>
       {snapshot.labelError ? <p className="text-xs leading-5 text-amber-700">{snapshot.labelError}</p> : null}
@@ -499,7 +499,7 @@ function NodeInspector({
         </dl>
         {community?.label ? (
           <div className="mt-4 rounded-md border border-line bg-white p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Community</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Similarity Cluster</p>
             <p className="mt-1 text-sm font-semibold text-slate-950">{community.label.label}</p>
             <p className="mt-1 text-sm leading-6 text-slate-600">{community.label.summary}</p>
           </div>

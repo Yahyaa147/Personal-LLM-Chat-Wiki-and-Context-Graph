@@ -60,7 +60,7 @@ class MockRagProvider implements RagAiProvider {
 
   async generateAnswer(prompt: string, model: RagAnswerModel): Promise<RagGenerateResult> {
     void model;
-    if (prompt.includes("You label semantic communities")) {
+    if (prompt.includes("You name semantic similarity clusters")) {
       const communityIds = [...new Set([...prompt.matchAll(/"communityId":\s*"([^"]+)"/g)].map((match) => match[1]))];
       return {
         text: JSON.stringify({

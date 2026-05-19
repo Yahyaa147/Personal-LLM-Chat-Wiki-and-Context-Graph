@@ -254,7 +254,7 @@ export class GraphService {
       return {
         labels: cachedLabels,
         status: "error",
-        error: error instanceof Error ? error.message : "Could not generate community labels."
+        error: error instanceof Error ? error.message : "Could not generate cluster names."
       };
     }
   }
@@ -679,13 +679,13 @@ function buildCommunityLabelPrompt(
     })
   }));
 
-  return `You label semantic communities in a local AI conversation graph.
+  return `You name semantic similarity clusters in a local AI conversation graph.
 Return only strict JSON in this exact shape:
 {"communities":[{"communityId":"community-1","label":"2-5 word label","summary":"one sentence summary"}]}
 
 Use concise, specific labels. Do not mention that these are conversations unless needed.
 
-Communities:
+Clusters:
 ${JSON.stringify(payload, null, 2)}`;
 }
 
