@@ -36,6 +36,7 @@ export interface AppStorage {
   getConversationGraph(options?: ConversationGraphOptions): Promise<ConversationGraphSnapshot>;
   getRagIndexStatus(): Promise<RagIndexStatus>;
   buildRagIndex(onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt>;
+  buildGraphRagIndex(options?: ConversationGraphOptions, onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt>;
   semanticSearch(query: string): Promise<SemanticSearchResult[]>;
   askArchive(question: string): Promise<RagAnswer>;
 }
@@ -109,6 +110,28 @@ export class AppService implements AppStorage {
 
   buildRagIndex(onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt> {
     return this.ragService.buildIndex(onProgress);
+  }
+
+  async buildGraphRagIndex(
+    options?: ConversationGraphOptions,
+    onProgress?: (progress: RagIndexProgress) => void
+  ): Promise<RagIndexReceipt> {
+    const conversations = await this.graphService.getConversationScope(options);
+    if (conversations.length === 0) {
+      const completedAt = new Date().toISOString();
+      return {
+        totalChunks: 0,
+        embeddedChunks: 0,
+        missingChunks: 0,
+        staleChunks: 0,
+        startedAt: completedAt,
+        completedAt
+      };
+    }
+
+    return this.ragService.buildIndex(onProgress, {
+      conversationIds: conversations.map((conversation) => conversation.id)
+    });
   }
 
   semanticSearch(query: string): Promise<SemanticSearchResult[]> {

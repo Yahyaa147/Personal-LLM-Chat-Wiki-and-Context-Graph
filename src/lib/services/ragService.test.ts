@@ -285,6 +285,61 @@ describe("RagService", () => {
     });
   });
 
+  it("can build only a scoped set of conversations", async () => {
+    const repository = await buildRepository();
+    await repository.saveConversation({
+      id: "conv-2",
+      sourceImportId: "import-1",
+      source: "Claude",
+      title: "Outside graph cap",
+      messageCount: 1,
+      importedAt: "2024-01-02T00:00:00.000Z"
+    });
+    await repository.saveMessages([
+      {
+        id: "msg-2",
+        conversationId: "conv-2",
+        role: "assistant",
+        content: "This conversation is outside the current graph scope.",
+        orderIndex: 0,
+        contentHash: "message-hash-2"
+      }
+    ]);
+    await repository.saveChunks([
+      {
+        id: "chunk-2",
+        conversationId: "conv-2",
+        messageId: "msg-2",
+        chunkIndex: 0,
+        text: "assistant: This conversation is outside the current graph scope.",
+        tokenCount: 8,
+        contentHash: "chunk-hash-2",
+        startMessageOrder: 0,
+        endMessageOrder: 0,
+        createdAt: "2024-01-02T00:00:00.000Z"
+      }
+    ]);
+
+    const service = new RagService(repository, new TestProvider());
+    const receipt = await service.buildIndex(undefined, { conversationIds: ["conv-1"] });
+    const scopedStatus = await service.getIndexStatus(["conv-1"]);
+    const globalStatus = await service.getIndexStatus();
+
+    expect(receipt).toMatchObject({
+      totalChunks: 1,
+      embeddedChunks: 1,
+      missingChunks: 0,
+      staleChunks: 0
+    });
+    expect(scopedStatus.ready).toBe(true);
+    expect(globalStatus).toMatchObject({
+      totalChunks: 2,
+      embeddedChunks: 1,
+      missingChunks: 1,
+      ready: false
+    });
+  });
+
   it("returns insufficient context when no indexed chunks exist", async () => {
     const repository = new MemoryContextGraphRepository();
     await repository.initialize();

@@ -48,7 +48,7 @@ describe("GraphScreen", () => {
         .fn()
         .mockResolvedValueOnce(snapshotFixture("needs_index"))
         .mockResolvedValue(snapshotFixture("ready")),
-      buildRagIndex: vi.fn().mockResolvedValue({
+      buildGraphRagIndex: vi.fn().mockResolvedValue({
         totalChunks: 1,
         embeddedChunks: 1,
         missingChunks: 0,
@@ -62,7 +62,10 @@ describe("GraphScreen", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Build RAG Index/i }));
 
-    await waitFor(() => expect(storage.buildRagIndex).toHaveBeenCalled());
+    await waitFor(() => expect(storage.buildGraphRagIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ maxConversations: 1000 }),
+      expect.any(Function)
+    ));
     expect(await screen.findByTestId("graph-canvas")).toBeInTheDocument();
   });
 
@@ -81,7 +84,7 @@ describe("GraphScreen", () => {
   it("shows string errors from RAG index builds", async () => {
     const storage = {
       getConversationGraph: vi.fn().mockResolvedValue(snapshotFixture("needs_index")),
-      buildRagIndex: vi.fn().mockRejectedValue("Add a Gemini API key in Settings before using RAG.")
+      buildGraphRagIndex: vi.fn().mockRejectedValue("Add a Gemini API key in Settings before using RAG.")
     } as unknown as AppStorage;
 
     render(<GraphScreen storage={storage} imports={[]} onOpenConversation={vi.fn()} />);
@@ -105,13 +108,63 @@ describe("GraphScreen", () => {
     expect(await screen.findByTestId("graph-canvas")).toBeInTheDocument();
     expect(screen.getByText("labels generated")).toBeInTheDocument();
     expect(screen.getByText("Nodes")).toBeInTheDocument();
+    expect(screen.getByText("Minimum similarity")).toBeInTheDocument();
+    expect(screen.getByText("Neighbors per conversation")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Select node" }));
 
     expect(screen.getByText("Manual RAG index decision")).toBeInTheDocument();
     expect(screen.getByText("RAG Indexing")).toBeInTheDocument();
+    expect(screen.getByText("Nearest Neighbors")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Open conversation/i }));
     expect(onOpenConversation).toHaveBeenCalledWith("conv-a");
+  });
+
+  it("shows filtered nearest neighbors instead of hiding them silently", async () => {
+    const snapshot = {
+      ...snapshotFixture("ready"),
+      nodes: [
+        ...snapshotFixture("ready").nodes,
+        {
+          id: "conv-c",
+          title: "Below threshold neighbor",
+          sourceType: "Claude",
+          filename: "demo.json",
+          messageCount: 4,
+          chunkCount: 2,
+          degree: 0,
+          communityId: "community-2",
+          isFavorite: false,
+          preview: "A nearby neighbor hidden by the current filter.",
+          x: 2,
+          y: 2,
+          size: 10,
+          color: "#16a34a"
+        }
+      ],
+      neighbors: [
+        ...snapshotFixture("ready").neighbors,
+        {
+          nodeId: "conv-a",
+          neighborId: "conv-c",
+          rank: 2,
+          similarity: 0.62,
+          status: "filtered" as const,
+          edgeId: "edge-filtered"
+        }
+      ]
+    };
+    const storage = {
+      getConversationGraph: vi.fn().mockResolvedValue(snapshot)
+    } as unknown as AppStorage;
+
+    render(<GraphScreen storage={storage} imports={[]} onOpenConversation={vi.fn()} />);
+
+    await screen.findByTestId("graph-canvas");
+    fireEvent.click(screen.getByRole("button", { name: "Select node" }));
+
+    expect(screen.getByText("Below threshold neighbor")).toBeInTheDocument();
+    expect(screen.getByText("below 72% minimum")).toBeInTheDocument();
   });
 
   it("marks graph output as partial when the RAG index is incomplete", async () => {
@@ -127,7 +180,7 @@ describe("GraphScreen", () => {
           indexStaleChunks: 0
         }
       }),
-      buildRagIndex: vi.fn().mockResolvedValue({
+      buildGraphRagIndex: vi.fn().mockResolvedValue({
         totalChunks: 508,
         embeddedChunks: 412,
         missingChunks: 0,
@@ -141,11 +194,15 @@ describe("GraphScreen", () => {
 
     expect(await screen.findByTestId("graph-canvas")).toBeInTheDocument();
     expect(screen.getByText("partial index")).toBeInTheDocument();
-    expect(screen.getByText("Partial RAG index: 96 of 508 chunks embedded.")).toBeInTheDocument();
-    expect(screen.getByText("Partial index: 96 / 508 chunks")).toBeInTheDocument();
+    expect(screen.getByText("Considering 2 of 2 eligible conversations.")).toBeInTheDocument();
+    expect(screen.getByText("Partial graph: 2 of 2 capped conversations have embeddings.")).toBeInTheDocument();
+    expect(screen.getByText("Partial graph: 2 / 2 capped conversations")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
-    await waitFor(() => expect(storage.buildRagIndex).toHaveBeenCalled());
+    await waitFor(() => expect(storage.buildGraphRagIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ maxConversations: 1000 }),
+      expect.any(Function)
+    ));
   });
 
   it("opens the edge inspector with representative snippets", async () => {
@@ -203,6 +260,7 @@ function snapshotFixture(status: ConversationGraphSnapshot["status"]): Conversat
     },
     nodes: [],
     edges: [],
+    neighbors: [],
     communities: [],
     labelStatus: "disabled" as const,
     stats: {
@@ -274,6 +332,24 @@ function snapshotFixture(status: ConversationGraphSnapshot["status"]): Conversat
         targetSnippet: "Evidence status shows the source chunks.",
         sourceMessageId: "msg-a",
         targetMessageId: "msg-b"
+      }
+    ],
+    neighbors: [
+      {
+        nodeId: "conv-a",
+        neighborId: "conv-b",
+        rank: 1,
+        similarity: 0.91,
+        status: "visible",
+        edgeId: "edge-1"
+      },
+      {
+        nodeId: "conv-b",
+        neighborId: "conv-a",
+        rank: 1,
+        similarity: 0.91,
+        status: "visible",
+        edgeId: "edge-1"
       }
     ],
     communities: [

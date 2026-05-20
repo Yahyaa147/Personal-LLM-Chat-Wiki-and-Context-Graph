@@ -685,8 +685,10 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
     provider: ChunkEmbeddingRecord["provider"],
     model: string,
     answerModel: RagAnswerModel,
-    hasApiKey: boolean
+    hasApiKey: boolean,
+    conversationIds?: string[]
   ): Promise<RagIndexStatus> {
+    const scope = scopedConversationClause(conversationIds);
     const rows = await this.select<RagIndexStatusRow>(
       `
       SELECT
@@ -709,8 +711,9 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
       JOIN source_imports si ON si.id = c.source_import_id
       LEFT JOIN chunk_embeddings ce ON ce.chunk_id = ch.id AND ce.provider = ? AND ce.model = ?
       WHERE si.status = 'imported'
+        ${scope.sql}
     `,
-      [provider, model]
+      [provider, model, ...scope.bindValues]
     );
     const row = rows[0];
     const totalChunks = Number(row?.totalChunks ?? 0);
@@ -734,8 +737,10 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
   async listChunksNeedingEmbedding(
     provider: ChunkEmbeddingRecord["provider"],
     model: string,
-    limit: number
+    limit: number,
+    conversationIds?: string[]
   ): Promise<RagChunkForEmbedding[]> {
+    const scope = scopedConversationClause(conversationIds);
     const rows = await this.select<RagChunkRow>(
       `
       SELECT
@@ -750,11 +755,12 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
       JOIN source_imports si ON si.id = c.source_import_id
       LEFT JOIN chunk_embeddings ce ON ce.chunk_id = ch.id AND ce.provider = ? AND ce.model = ?
       WHERE si.status = 'imported'
+        ${scope.sql}
         AND (ce.chunk_id IS NULL OR ce.content_hash != ch.content_hash)
       ORDER BY c.imported_at ASC, ch.conversation_id ASC, ch.chunk_index ASC
       LIMIT ?
     `,
-      [provider, model, limit]
+      [provider, model, ...scope.bindValues, limit]
     );
 
     return rows.map(mapRagChunk);
@@ -1236,6 +1242,22 @@ function mapRagChunk(row: RagChunkRow): RagChunkForEmbedding {
     text: row.text,
     tokenCount: row.tokenCount === null || row.tokenCount === undefined ? undefined : Number(row.tokenCount),
     contentHash: row.contentHash
+  };
+}
+
+function scopedConversationClause(conversationIds?: string[]): { sql: string; bindValues: string[] } {
+  if (conversationIds === undefined) {
+    return { sql: "", bindValues: [] };
+  }
+
+  const ids = [...new Set(conversationIds)];
+  if (ids.length === 0) {
+    return { sql: "AND 1 = 0", bindValues: [] };
+  }
+
+  return {
+    sql: `AND ch.conversation_id IN (${ids.map(() => "?").join(", ")})`,
+    bindValues: ids
   };
 }
 

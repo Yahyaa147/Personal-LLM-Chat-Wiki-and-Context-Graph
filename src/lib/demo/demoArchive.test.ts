@@ -22,25 +22,49 @@ describe("context graph demo archive", () => {
     );
     expect(result.skippedConversationCount).toBe(0);
     const titles = result.conversations.map((conversation) => conversation.title);
-    expect(titles.slice(0, 6)).toEqual([
+    expect(titles.slice(0, 8)).toEqual([
       "Manual RAG index decision",
       "Gemini free tier demo safety",
       "Source transparency panel",
       "Semantic search and source cards",
-      "Local-first privacy posture",
-      "Demo day checklist"
+      "Movie rec for tired night",
+      "Old movies starting point",
+      "Subtitles debate",
+      "Bad ending ruining a movie"
     ]);
     expect(titles).toEqual(
       expect.arrayContaining([
-        "Chunk size and overlap",
-        "Gemini key storage",
-        "Similarity scores and ranking",
-        "Import receipts",
-        "Semantic search meets evidence",
-        "Favorites meet Ask Archive"
+        "Late reply anxiety",
+        "Why the Nile mattered",
+        "Bio quiz cram",
+        "Leftover soup save",
+        "Train trip planning",
+        "Reading slump",
+        "Playlist mood",
+        "Tight week budget",
+        "Screen free hobby"
       ])
     );
     expect(new Set(titles).size).toBe(DEMO_ARCHIVE_CONVERSATION_COUNT);
+    const ids = contextGraphDemoArchive.map((conversation) => conversation.uuid);
+    for (const prefix of [
+      "demo-movie",
+      "demo-personal",
+      "demo-history",
+      "demo-school",
+      "demo-food",
+      "demo-travel",
+      "demo-chores",
+      "demo-books",
+      "demo-music",
+      "demo-language",
+      "demo-creative",
+      "demo-money",
+      "demo-tech",
+      "demo-hobby"
+    ]) {
+      expect(ids.some((id) => id.startsWith(prefix))).toBe(true);
+    }
   });
 
   it("imports through the normal pipeline and preserves duplicate detection", async () => {
@@ -71,6 +95,10 @@ describe("context graph demo archive", () => {
     await expectSearchHit(repository, "manual indexing", "Manual RAG index decision");
     await expectSearchHit(repository, "Gemini free tier", "Gemini free tier demo safety");
     await expectSearchHit(repository, "source transparency", "Source transparency panel");
+    await expectSearchHit(repository, "older movies", "Old movies starting point");
+    await expectSearchHit(repository, "birthday", "Forgot a birthday");
+    await expectSearchHit(repository, "roman roads", "Roman roads explained");
+    await expectSearchHit(repository, "leftover soup", "Leftover soup save");
   });
 
   it("can build a mock RAG index and answer with cited diagnostics", async () => {

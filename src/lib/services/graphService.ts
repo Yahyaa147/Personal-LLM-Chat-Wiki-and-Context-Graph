@@ -9,6 +9,7 @@ import type {
   ConversationGraphEdge,
   ConversationGraphLabel,
   ConversationGraphLabelStatus,
+  ConversationGraphNeighbor,
   ConversationGraphNode,
   ConversationGraphOptions,
   ConversationGraphResolvedOptions,
@@ -27,7 +28,7 @@ import {
 import { cosineSimilarity } from "./ragService";
 
 export const DEFAULT_CONVERSATION_GRAPH_OPTIONS: ConversationGraphResolvedOptions = {
-  similarityThreshold: 0.72,
+  similarityThreshold: 0.65,
   maxEdgesPerNode: 4,
   maxConversations: 1000,
   favoritesOnly: false,
@@ -48,6 +49,8 @@ const COMMUNITY_COLORS = [
   "#059669",
   "#ea580c"
 ];
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const MIN_COMMUNITY_CENTER_RADIUS = 34;
 
 type ConversationVector = {
   conversation: ConversationSummary;
@@ -100,6 +103,7 @@ export class GraphService {
         options: resolvedOptions,
         totalConversations: allConversations.length,
         candidateConversations: 0,
+        cappedConversations: 0,
         indexStatus
       });
     }
@@ -113,6 +117,7 @@ export class GraphService {
         options: resolvedOptions,
         totalConversations: allConversations.length,
         candidateConversations: candidateConversations.length,
+        cappedConversations: cappedConversations.length,
         indexStatus
       });
     }
@@ -127,24 +132,26 @@ export class GraphService {
         options: resolvedOptions,
         totalConversations: allConversations.length,
         candidateConversations: candidateConversations.length,
+        cappedConversations: cappedConversations.length,
         embeddedChunks: candidateChunks.length,
         indexStatus
       });
     }
 
-    const edgeCandidates = rankConversationEdges(
+    const neighborhood = rankConversationNeighborhood(
       vectors,
       resolvedOptions.similarityThreshold,
       resolvedOptions.maxEdgesPerNode
     );
-    const edges = edgeCandidates.map((candidate) =>
+    const edges = neighborhood.edges.map((candidate) =>
       toGraphEdge(candidate, resolvedOptions.similarityThreshold)
     );
     const communities = detectCommunities(vectors, edges);
     const degreeByNode = countDegrees(edges);
-    const nodes = vectors.map((vector, index) =>
+    const seedNodes = vectors.map((vector, index) =>
       toGraphNode(vector, index, degreeByNode.get(vector.conversation.id) ?? 0, communities.communityByNode)
     );
+    const nodes = layoutGraphNodes(seedNodes, communities.communities, edges);
     const fingerprint = fingerprintGraph(nodes, edges, resolvedOptions);
     const labels = await this.labelCommunities({
       fingerprint,
@@ -175,6 +182,7 @@ export class GraphService {
       options: resolvedOptions,
       nodes: coloredNodes,
       edges,
+      neighbors: neighborhood.neighbors,
       communities: labeledCommunities,
       labelStatus: labels.status,
       labelError: labels.error,
@@ -189,6 +197,15 @@ export class GraphService {
         communityCount: labeledCommunities.length
       }
     };
+  }
+
+  async getConversationScope(options: ConversationGraphOptions = {}): Promise<ConversationSummary[]> {
+    const resolvedOptions = normalizeGraphOptions(options);
+    const scopedConversations = resolvedOptions.importId
+      ? await this.repository.getConversationsByImport(resolvedOptions.importId)
+      : await this.repository.listConversations();
+    return filterConversations(scopedConversations, resolvedOptions)
+      .slice(0, resolvedOptions.maxConversations);
   }
 
   private async labelCommunities({
@@ -364,35 +381,69 @@ export function rankConversationEdges(
   similarityThreshold: number,
   maxEdgesPerNode: number
 ): ConversationEdgeCandidate[] {
-  const candidates: ConversationEdgeCandidate[] = [];
+  return rankConversationNeighborhood(vectors, similarityThreshold, maxEdgesPerNode).edges;
+}
+
+export function rankConversationNeighborhood(
+  vectors: ConversationVector[],
+  similarityThreshold: number,
+  maxEdgesPerNode: number
+): { edges: ConversationEdgeCandidate[]; neighbors: ConversationGraphNeighbor[] } {
+  const pairByEdgeId = new Map<string, ConversationEdgeCandidate>();
+  const candidatesByNode = new Map<string, ConversationEdgeCandidate[]>(
+    vectors.map((vector) => [vector.conversation.id, []])
+  );
 
   for (let leftIndex = 0; leftIndex < vectors.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < vectors.length; rightIndex += 1) {
       const left = vectors[leftIndex];
       const right = vectors[rightIndex];
       const similarity = cosineSimilarity(left.vector, right.vector);
-      if (similarity >= similarityThreshold) {
-        candidates.push({ source: left, target: right, similarity });
+      const candidate = { source: left, target: right, similarity };
+      pairByEdgeId.set(edgeId(left.conversation.id, right.conversation.id), candidate);
+      candidatesByNode.get(left.conversation.id)?.push(candidate);
+      candidatesByNode.get(right.conversation.id)?.push(candidate);
+    }
+  }
+
+  const visibleEdgeIds = new Set<string>();
+  const neighbors: ConversationGraphNeighbor[] = [];
+
+  for (const vector of vectors) {
+    const nodeId = vector.conversation.id;
+    const ranked = (candidatesByNode.get(nodeId) ?? [])
+      .sort((left, right) => compareNeighborCandidates(nodeId, left, right))
+      .slice(0, maxEdgesPerNode);
+
+    for (const [index, candidate] of ranked.entries()) {
+      const neighborId = otherConversationId(candidate, nodeId);
+      const id = edgeId(nodeId, neighborId);
+      const status = candidate.similarity >= similarityThreshold ? "visible" : "filtered";
+
+      if (status === "visible") {
+        visibleEdgeIds.add(id);
       }
+
+      neighbors.push({
+        nodeId,
+        neighborId,
+        rank: index + 1,
+        similarity: candidate.similarity,
+        status,
+        edgeId: id
+      });
     }
   }
 
-  const degreeByNode = new Map<string, number>();
-  const selected: ConversationEdgeCandidate[] = [];
+  const edges = [...visibleEdgeIds]
+    .map((id) => pairByEdgeId.get(id))
+    .filter((candidate): candidate is ConversationEdgeCandidate => Boolean(candidate))
+    .sort((left, right) =>
+      left.source.conversation.id.localeCompare(right.source.conversation.id) ||
+      left.target.conversation.id.localeCompare(right.target.conversation.id)
+    );
 
-  for (const candidate of candidates.sort(compareEdgeCandidates)) {
-    const sourceDegree = degreeByNode.get(candidate.source.conversation.id) ?? 0;
-    const targetDegree = degreeByNode.get(candidate.target.conversation.id) ?? 0;
-    if (sourceDegree >= maxEdgesPerNode || targetDegree >= maxEdgesPerNode) {
-      continue;
-    }
-
-    selected.push(candidate);
-    degreeByNode.set(candidate.source.conversation.id, sourceDegree + 1);
-    degreeByNode.set(candidate.target.conversation.id, targetDegree + 1);
-  }
-
-  return selected.sort((left, right) => left.source.conversation.id.localeCompare(right.source.conversation.id) || left.target.conversation.id.localeCompare(right.target.conversation.id));
+  return { edges, neighbors };
 }
 
 export function fingerprintGraph(
@@ -486,6 +537,7 @@ function emptySnapshot({
   options,
   totalConversations,
   candidateConversations,
+  cappedConversations,
   embeddedChunks = 0,
   indexStatus
 }: {
@@ -496,6 +548,7 @@ function emptySnapshot({
   options: ConversationGraphResolvedOptions;
   totalConversations: number;
   candidateConversations: number;
+  cappedConversations: number;
   embeddedChunks?: number;
   indexStatus: RagIndexStatus;
 }): ConversationGraphSnapshot {
@@ -509,13 +562,14 @@ function emptySnapshot({
     options,
     nodes: [],
     edges: [],
+    neighbors: [],
     communities: [],
     labelStatus: "disabled",
     stats: {
       totalConversations,
       candidateConversations,
       embeddedConversations: 0,
-      cappedConversations: 0,
+      cappedConversations,
       embeddedChunks,
       ...indexStats(indexStatus),
       edgeCount: 0,
@@ -589,6 +643,47 @@ function toGraphNode(
   };
 }
 
+export function layoutGraphNodes(
+  nodes: ConversationGraphNode[],
+  communities: ConversationGraphCommunity[],
+  edges: ConversationGraphEdge[]
+): ConversationGraphNode[] {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const communityCenters = placeCommunityCenters(communities, nodes.length);
+  const edgesByNode = groupEdgesByNode(edges);
+  const positions = new Map<string, { x: number; y: number }>();
+
+  for (const community of communities) {
+    const center = communityCenters.get(community.id) ?? { x: 0, y: 0 };
+    const nodeIds = [...community.nodeIds]
+      .filter((nodeId) => nodeById.has(nodeId))
+      .sort((leftId, rightId) => compareLayoutNodes(nodeById.get(leftId), nodeById.get(rightId)));
+    const radius = communityNodeRadius(nodeIds.length);
+
+    for (const [index, nodeId] of nodeIds.entries()) {
+      const node = nodeById.get(nodeId);
+      if (!node) {
+        continue;
+      }
+
+      const offset = placeNodeInCommunity(index, nodeIds.length, radius);
+      const basePosition = {
+        x: center.x + offset.x,
+        y: center.y + offset.y
+      };
+      positions.set(
+        nodeId,
+        applyBridgePull(node, basePosition, communityCenters, edgesByNode, nodeById, radius)
+      );
+    }
+  }
+
+  return nodes.map((node) => ({
+    ...node,
+    ...(positions.get(node.id) ?? { x: node.x, y: node.y })
+  }));
+}
+
 function detectCommunities(
   vectors: ConversationVector[],
   edges: ConversationGraphEdge[]
@@ -643,6 +738,139 @@ function countDegrees(edges: ConversationGraphEdge[]): Map<string, number> {
     counts.set(edge.target, (counts.get(edge.target) ?? 0) + 1);
   }
   return counts;
+}
+
+function placeCommunityCenters(
+  communities: ConversationGraphCommunity[],
+  nodeCount: number
+): Map<string, { x: number; y: number }> {
+  if (communities.length === 0) {
+    return new Map();
+  }
+
+  if (communities.length === 1) {
+    return new Map([[communities[0].id, { x: 0, y: 0 }]]);
+  }
+
+  const radius = Math.max(
+    MIN_COMMUNITY_CENTER_RADIUS,
+    communities.length * 9 + Math.sqrt(Math.max(nodeCount, 1)) * 4
+  );
+  const angleOffset = -Math.PI / 2;
+
+  return new Map(
+    communities.map((community, index) => {
+      const angle = angleOffset + (index / communities.length) * Math.PI * 2;
+      return [
+        community.id,
+        {
+          x: Math.cos(angle) * radius,
+          y: Math.sin(angle) * radius
+        }
+      ];
+    })
+  );
+}
+
+function communityNodeRadius(nodeCount: number): number {
+  if (nodeCount <= 1) {
+    return 0;
+  }
+
+  return 7 + Math.sqrt(nodeCount) * 5 + Math.min(18, nodeCount * 0.55);
+}
+
+function placeNodeInCommunity(index: number, nodeCount: number, radius: number): { x: number; y: number } {
+  if (nodeCount <= 1 || index === 0) {
+    return { x: 0, y: 0 };
+  }
+
+  const angle = (index - 1) * GOLDEN_ANGLE;
+  const distance = Math.min(radius, 5 + Math.sqrt(index) * 5.2);
+
+  return {
+    x: Math.cos(angle) * distance,
+    y: Math.sin(angle) * distance
+  };
+}
+
+function applyBridgePull(
+  node: ConversationGraphNode,
+  position: { x: number; y: number },
+  communityCenters: Map<string, { x: number; y: number }>,
+  edgesByNode: Map<string, ConversationGraphEdge[]>,
+  nodeById: Map<string, ConversationGraphNode>,
+  communityRadius: number
+): { x: number; y: number } {
+  const crossCommunityEdges = (edgesByNode.get(node.id) ?? []).filter((edge) => {
+    const other = nodeById.get(edge.source === node.id ? edge.target : edge.source);
+    return other && other.communityId !== node.communityId;
+  });
+
+  if (crossCommunityEdges.length === 0) {
+    return position;
+  }
+
+  let targetX = 0;
+  let targetY = 0;
+  let totalWeight = 0;
+
+  for (const edge of crossCommunityEdges) {
+    const other = nodeById.get(edge.source === node.id ? edge.target : edge.source);
+    const center = other ? communityCenters.get(other.communityId) : undefined;
+    if (!center) {
+      continue;
+    }
+
+    const weight = Math.max(edge.weight, 0.01);
+    targetX += center.x * weight;
+    targetY += center.y * weight;
+    totalWeight += weight;
+  }
+
+  if (totalWeight === 0) {
+    return position;
+  }
+
+  const target = {
+    x: targetX / totalWeight,
+    y: targetY / totalWeight
+  };
+  const dx = target.x - position.x;
+  const dy = target.y - position.y;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  if (distance === 0) {
+    return position;
+  }
+
+  const pullRatio = Math.min(0.3, 0.11 + crossCommunityEdges.length * 0.045);
+  const maxPull = Math.max(6, communityRadius * 0.48);
+  const pullDistance = Math.min(distance * pullRatio, maxPull);
+
+  return {
+    x: position.x + (dx / distance) * pullDistance,
+    y: position.y + (dy / distance) * pullDistance
+  };
+}
+
+function groupEdgesByNode(edges: ConversationGraphEdge[]): Map<string, ConversationGraphEdge[]> {
+  const grouped = new Map<string, ConversationGraphEdge[]>();
+  for (const edge of edges) {
+    grouped.set(edge.source, [...(grouped.get(edge.source) ?? []), edge]);
+    grouped.set(edge.target, [...(grouped.get(edge.target) ?? []), edge]);
+  }
+  return grouped;
+}
+
+function compareLayoutNodes(
+  left: ConversationGraphNode | undefined,
+  right: ConversationGraphNode | undefined
+): number {
+  if (!left || !right) {
+    return left ? -1 : right ? 1 : 0;
+  }
+
+  return right.degree - left.degree || left.title.localeCompare(right.title) || left.id.localeCompare(right.id);
 }
 
 function bestSnippetPair(
@@ -721,12 +949,20 @@ Clusters:
 ${JSON.stringify(payload, null, 2)}`;
 }
 
-function compareEdgeCandidates(left: ConversationEdgeCandidate, right: ConversationEdgeCandidate): number {
-  return (
-    right.similarity - left.similarity ||
-    left.source.conversation.id.localeCompare(right.source.conversation.id) ||
-    left.target.conversation.id.localeCompare(right.target.conversation.id)
-  );
+function compareNeighborCandidates(
+  nodeId: string,
+  left: ConversationEdgeCandidate,
+  right: ConversationEdgeCandidate
+): number {
+  const leftNeighborId = otherConversationId(left, nodeId);
+  const rightNeighborId = otherConversationId(right, nodeId);
+  return right.similarity - left.similarity || leftNeighborId.localeCompare(rightNeighborId);
+}
+
+function otherConversationId(candidate: ConversationEdgeCandidate, nodeId: string): string {
+  return candidate.source.conversation.id === nodeId
+    ? candidate.target.conversation.id
+    : candidate.source.conversation.id;
 }
 
 function dominantDimension(chunks: RagEmbeddedChunk[]): number | undefined {

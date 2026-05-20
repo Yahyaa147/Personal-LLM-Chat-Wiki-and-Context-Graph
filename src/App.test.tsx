@@ -19,6 +19,7 @@ const fakeStorage: AppStorage = {
   getConversationGraph: vi.fn(),
   getRagIndexStatus: vi.fn(),
   buildRagIndex: vi.fn(),
+  buildGraphRagIndex: vi.fn(),
   semanticSearch: vi.fn(async () => []),
   askArchive: vi.fn()
 };

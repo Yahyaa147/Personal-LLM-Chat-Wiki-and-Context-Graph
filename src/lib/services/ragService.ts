@@ -33,6 +33,10 @@ const ASK_MIN_SCORE = 0.5;
 
 type RetrievalPurpose = "semantic" | "ask";
 
+export type RagIndexBuildOptions = {
+  conversationIds?: string[];
+};
+
 type HybridCandidate = {
   chunk: RagEmbeddedChunk | RagKeywordChunkHit;
   vectorScore: number;
@@ -58,20 +62,25 @@ export class RagService {
     private readonly provider: RagAiProvider = createRagAiProvider()
   ) {}
 
-  async getIndexStatus(): Promise<RagIndexStatus> {
+  async getIndexStatus(conversationIds?: string[]): Promise<RagIndexStatus> {
     return this.repository.getRagIndexStatus(
       this.provider.name,
       GEMINI_EMBEDDING_MODEL,
       await this.getAnswerModel(),
-      await this.provider.hasApiKey()
+      await this.provider.hasApiKey(),
+      normalizeConversationScope(conversationIds)
     );
   }
 
-  async buildIndex(onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt> {
+  async buildIndex(
+    onProgress?: (progress: RagIndexProgress) => void,
+    options: RagIndexBuildOptions = {}
+  ): Promise<RagIndexReceipt> {
     await this.requireProviderReady();
 
     const startedAt = new Date().toISOString();
-    const initialStatus = await this.getIndexStatus();
+    const conversationIds = normalizeConversationScope(options.conversationIds);
+    const initialStatus = await this.getIndexStatus(conversationIds);
     let embeddedChunks = 0;
     let currentBatch = 0;
     const totalToEmbed = initialStatus.missingChunks + initialStatus.staleChunks;
@@ -81,7 +90,8 @@ export class RagService {
       const chunks = await this.repository.listChunksNeedingEmbedding(
         this.provider.name,
         GEMINI_EMBEDDING_MODEL,
-        EMBEDDING_BATCH_SIZE
+        EMBEDDING_BATCH_SIZE,
+        conversationIds
       );
 
       if (chunks.length === 0) {
@@ -110,13 +120,13 @@ export class RagService {
       embeddedChunks += chunks.length;
       onProgress?.({
         embeddedChunks,
-        totalChunks: initialStatus.totalChunks,
+        totalChunks: totalToEmbed,
         currentBatch,
         totalBatches
       });
     }
 
-    const finalStatus = await this.getIndexStatus();
+    const finalStatus = await this.getIndexStatus(conversationIds);
     return {
       totalChunks: finalStatus.totalChunks,
       embeddedChunks,
@@ -598,6 +608,14 @@ function parseRerankJson(text: string): Map<string, { score: number; reason?: st
 
 function normalizeSearchText(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function normalizeConversationScope(conversationIds?: string[]): string[] | undefined {
+  if (conversationIds === undefined) {
+    return undefined;
+  }
+
+  return [...new Set(conversationIds.filter((id) => id.trim().length > 0))];
 }
 
 function clamp01(value: number): number {

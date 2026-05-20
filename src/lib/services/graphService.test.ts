@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { MemoryContextGraphRepository } from "../db/memoryRepository";
-import type { ConversationSummary } from "../types";
+import type { ConversationGraphCommunity, ConversationGraphEdge, ConversationGraphNode, ConversationSummary } from "../types";
 import type { RagAiProvider, RagGenerateResult } from "./ragProvider";
 import {
   GraphService,
   buildConversationVectors,
+  layoutGraphNodes,
   parseGraphLabels,
-  rankConversationEdges
+  rankConversationEdges,
+  rankConversationNeighborhood
 } from "./graphService";
 
 describe("GraphService utilities", () => {
@@ -24,27 +26,33 @@ describe("GraphService utilities", () => {
     expect(vector.tokenWeight).toBe(4);
   });
 
-  it("ranks deterministic top-k undirected edges", () => {
+  it("uses union top-k nearest neighbors instead of a strict global degree cap", () => {
     const vectors = buildConversationVectors(
       [
         conversation("conv-a", "A"),
         conversation("conv-b", "B"),
-        conversation("conv-c", "C")
+        conversation("conv-c", "C"),
+        conversation("conv-d", "D")
       ],
       [
-        embeddedChunk("chunk-a", "conv-a", [1, 0], 1),
-        embeddedChunk("chunk-b", "conv-b", [0.99, 0.01], 1),
-        embeddedChunk("chunk-c", "conv-c", [0.98, 0.02], 1)
+        embeddedChunk("chunk-a", "conv-a", [1, 0, 0, 0], 1),
+        embeddedChunk("chunk-b", "conv-b", [0.8, 0.6, 0, 0], 1),
+        embeddedChunk("chunk-c", "conv-c", [0.8, 0, 0.6, 0], 1),
+        embeddedChunk("chunk-d", "conv-d", [0.8, 0, 0, 0.6], 1)
       ]
     );
 
-    const edges = rankConversationEdges(vectors, 0.9, 1);
+    const edges = rankConversationEdges(vectors, 0.7, 1);
 
-    expect(edges).toHaveLength(1);
-    expect([edges[0].source.conversation.id, edges[0].target.conversation.id]).toEqual(["conv-a", "conv-b"]);
+    expect(edges).toHaveLength(3);
+    expect(edges.map((edge) => [edge.source.conversation.id, edge.target.conversation.id])).toEqual([
+      ["conv-a", "conv-b"],
+      ["conv-a", "conv-c"],
+      ["conv-a", "conv-d"]
+    ]);
   });
 
-  it("changes edge count when threshold changes", () => {
+  it("uses minimum similarity as a filter while preserving hidden nearest neighbors", () => {
     const vectors = buildConversationVectors(
       [
         conversation("conv-a", "A"),
@@ -58,8 +66,21 @@ describe("GraphService utilities", () => {
       ]
     );
 
-    expect(rankConversationEdges(vectors, 0.7, 4)).toHaveLength(1);
-    expect(rankConversationEdges(vectors, 0.995, 4)).toHaveLength(0);
+    const visible = rankConversationNeighborhood(vectors, 0.7, 2);
+    const filtered = rankConversationNeighborhood(vectors, 0.995, 2);
+
+    expect(visible.edges).toHaveLength(1);
+    expect(filtered.edges).toHaveLength(0);
+    expect(filtered.neighbors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: "conv-a",
+          neighborId: "conv-b",
+          rank: 1,
+          status: "filtered"
+        })
+      ])
+    );
   });
 
   it("ignores mixed-dimension embeddings safely", () => {
@@ -77,6 +98,86 @@ describe("GraphService utilities", () => {
     );
 
     expect(vectors.map((vector) => vector.conversation.id)).toEqual(["conv-a", "conv-b"]);
+  });
+
+  it("keeps same-community nodes closer to their own cluster center", () => {
+    const communities = [
+      community("community-1", ["conv-a", "conv-b", "conv-c"]),
+      community("community-2", ["conv-d", "conv-e", "conv-f"])
+    ];
+    const laidOut = layoutGraphNodes(
+      [
+        layoutNode("conv-a", "Alpha", "community-1", 2),
+        layoutNode("conv-b", "Beta", "community-1", 1),
+        layoutNode("conv-c", "Gamma", "community-1", 1),
+        layoutNode("conv-d", "Delta", "community-2", 2),
+        layoutNode("conv-e", "Epsilon", "community-2", 1),
+        layoutNode("conv-f", "Zeta", "community-2", 1)
+      ],
+      communities,
+      [
+        graphEdge("edge-ab", "conv-a", "conv-b", 0.9),
+        graphEdge("edge-de", "conv-d", "conv-e", 0.9)
+      ]
+    );
+    const centers = communityCentroids(laidOut, communities);
+
+    for (const node of laidOut) {
+      const ownCenter = centers.get(node.communityId);
+      const otherCenters = [...centers.entries()].filter(([communityId]) => communityId !== node.communityId);
+      expect(ownCenter).toBeDefined();
+      expect(otherCenters.length).toBeGreaterThan(0);
+      const ownDistance = distance(node, ownCenter!);
+      const nearestOtherDistance = Math.min(...otherCenters.map(([, center]) => distance(node, center)));
+      expect(ownDistance).toBeLessThan(nearestOtherDistance);
+    }
+  });
+
+  it("pulls bridge nodes toward linked communities without moving them out of their cluster", () => {
+    const communities = [
+      community("community-1", ["conv-a", "conv-b", "conv-bridge"]),
+      community("community-2", ["conv-c", "conv-d"])
+    ];
+    const nodes = [
+      layoutNode("conv-a", "Alpha", "community-1", 1),
+      layoutNode("conv-b", "Beta", "community-1", 1),
+      layoutNode("conv-bridge", "Bridge", "community-1", 2),
+      layoutNode("conv-c", "Charlie", "community-2", 2),
+      layoutNode("conv-d", "Delta", "community-2", 1)
+    ];
+    const localEdges = [graphEdge("edge-ab", "conv-a", "conv-b", 0.9), graphEdge("edge-cd", "conv-c", "conv-d", 0.9)];
+    const withoutBridge = layoutGraphNodes(nodes, communities, localEdges);
+    const withBridge = layoutGraphNodes(nodes, communities, [
+      ...localEdges,
+      graphEdge("edge-bridge-c", "conv-bridge", "conv-c", 0.82)
+    ]);
+    const centers = communityCentroids(withBridge, communities);
+    const ownCenter = centers.get("community-1")!;
+    const linkedCenter = centers.get("community-2")!;
+    const bridgeWithout = withoutBridge.find((node) => node.id === "conv-bridge")!;
+    const bridgeWith = withBridge.find((node) => node.id === "conv-bridge")!;
+
+    expect(distance(bridgeWith, linkedCenter)).toBeLessThan(distance(bridgeWithout, linkedCenter));
+    expect(distance(bridgeWith, ownCenter)).toBeLessThan(distance(bridgeWith, linkedCenter));
+  });
+
+  it("lays out graph nodes deterministically and handles isolated nodes", () => {
+    const communities = [
+      community("community-1", ["conv-a", "conv-b"]),
+      community("community-2", ["conv-c"])
+    ];
+    const nodes = [
+      layoutNode("conv-a", "Alpha", "community-1", 1),
+      layoutNode("conv-b", "Beta", "community-1", 1),
+      layoutNode("conv-c", "Isolated", "community-2", 0)
+    ];
+    const edges = [graphEdge("edge-ab", "conv-a", "conv-b", 0.9)];
+
+    const first = layoutGraphNodes(nodes, communities, edges);
+    const second = layoutGraphNodes(nodes, communities, edges);
+
+    expect(first.map((node) => [node.id, node.x, node.y])).toEqual(second.map((node) => [node.id, node.x, node.y]));
+    expect(first.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(true);
   });
 
   it("parses Gemini graph labels from strict JSON", () => {
@@ -138,6 +239,30 @@ describe("GraphService", () => {
     expect(snapshot.status).toBe("ready");
     expect(snapshot.edges).toHaveLength(2);
     expect(snapshot.communities.filter((community) => community.nodeIds.length === 2)).toHaveLength(2);
+  });
+
+  it("keeps communities and edge counts based on visible filtered edges only", async () => {
+    const repository = await buildGraphRepository([
+      ["conv-a", "A", [1, 0]],
+      ["conv-b", "B", [0.8, 0.2]],
+      ["conv-c", "C", [0, 1]]
+    ]);
+
+    const service = new GraphService(repository, new LabelProvider());
+    const snapshot = await service.getConversationGraph({
+      similarityThreshold: 0.995,
+      maxEdgesPerNode: 2,
+      includeAiLabels: false
+    });
+
+    expect(snapshot.edges).toHaveLength(0);
+    expect(snapshot.stats.edgeCount).toBe(0);
+    expect(snapshot.neighbors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ nodeId: "conv-a", neighborId: "conv-b", status: "filtered" })
+      ])
+    );
+    expect(snapshot.communities.every((community) => community.nodeIds.length === 1)).toBe(true);
   });
 
   it("generates and caches Gemini community labels", async () => {
@@ -314,4 +439,87 @@ function embedding(chunkId: string, vector: number[], contentHash: string) {
     contentHash,
     embeddedAt: "2024-01-01T00:00:00.000Z"
   };
+}
+
+function layoutNode(
+  id: string,
+  title: string,
+  communityId: string,
+  degree: number
+): ConversationGraphNode {
+  return {
+    id,
+    title,
+    sourceType: "Claude",
+    filename: "demo.json",
+    messageCount: 4,
+    chunkCount: 1,
+    degree,
+    communityId,
+    isFavorite: false,
+    preview: `${title} preview`,
+    x: 0,
+    y: 0,
+    size: 10,
+    color: "#2563eb"
+  };
+}
+
+function community(id: string, nodeIds: string[]): ConversationGraphCommunity {
+  return {
+    id,
+    nodeIds,
+    color: "#2563eb"
+  };
+}
+
+function graphEdge(
+  id: string,
+  source: string,
+  target: string,
+  similarity: number
+): ConversationGraphEdge {
+  return {
+    id,
+    source,
+    target,
+    similarity,
+    weight: similarity,
+    width: 2,
+    color: "rgba(100, 116, 139, 0.45)"
+  };
+}
+
+function communityCentroids(
+  nodes: ConversationGraphNode[],
+  communities: ConversationGraphCommunity[]
+): Map<string, { x: number; y: number }> {
+  const nodesById = new Map(nodes.map((node) => [node.id, node]));
+
+  return new Map(
+    communities.map((item) => {
+      const communityNodes = item.nodeIds.flatMap((nodeId) => {
+        const node = nodesById.get(nodeId);
+        return node ? [node] : [];
+      });
+      const total = communityNodes.reduce(
+        (sum, node) => ({ x: sum.x + node.x, y: sum.y + node.y }),
+        { x: 0, y: 0 }
+      );
+      return [
+        item.id,
+        {
+          x: total.x / Math.max(communityNodes.length, 1),
+          y: total.y / Math.max(communityNodes.length, 1)
+        }
+      ];
+    })
+  );
+}
+
+function distance(
+  left: { x: number; y: number },
+  right: { x: number; y: number }
+): number {
+  return Math.sqrt((left.x - right.x) ** 2 + (left.y - right.y) ** 2);
 }

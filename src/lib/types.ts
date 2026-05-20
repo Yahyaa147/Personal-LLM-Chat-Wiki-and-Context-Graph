@@ -326,6 +326,15 @@ export type ConversationGraphEdge = {
   targetMessageId?: string;
 };
 
+export type ConversationGraphNeighbor = {
+  nodeId: string;
+  neighborId: string;
+  rank: number;
+  similarity: number;
+  status: "visible" | "filtered";
+  edgeId?: string;
+};
+
 export type ConversationGraphLabel = {
   fingerprint: string;
   provider: ChunkEmbeddingRecord["provider"];
@@ -361,6 +370,7 @@ export type ConversationGraphSnapshot = {
   options: ConversationGraphResolvedOptions;
   nodes: ConversationGraphNode[];
   edges: ConversationGraphEdge[];
+  neighbors: ConversationGraphNeighbor[];
   communities: ConversationGraphCommunity[];
   labelStatus: ConversationGraphLabelStatus;
   labelError?: string;

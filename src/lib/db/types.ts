@@ -143,8 +143,19 @@ export interface ContextGraphRepository {
   toggleConversationFavorite(conversationId: string, isFavorite: boolean): Promise<void>;
   deleteConversation(conversationId: string): Promise<void>;
   searchMessages(query: string): Promise<SearchResult[]>;
-  getRagIndexStatus(provider: ChunkEmbeddingRecord["provider"], model: string, answerModel: RagIndexStatus["answerModel"], hasApiKey: boolean): Promise<RagIndexStatus>;
-  listChunksNeedingEmbedding(provider: ChunkEmbeddingRecord["provider"], model: string, limit: number): Promise<RagChunkForEmbedding[]>;
+  getRagIndexStatus(
+    provider: ChunkEmbeddingRecord["provider"],
+    model: string,
+    answerModel: RagIndexStatus["answerModel"],
+    hasApiKey: boolean,
+    conversationIds?: string[]
+  ): Promise<RagIndexStatus>;
+  listChunksNeedingEmbedding(
+    provider: ChunkEmbeddingRecord["provider"],
+    model: string,
+    limit: number,
+    conversationIds?: string[]
+  ): Promise<RagChunkForEmbedding[]>;
   saveChunkEmbeddings(records: ChunkEmbeddingRecord[]): Promise<void>;
   listEmbeddedChunks(provider: ChunkEmbeddingRecord["provider"], model: string): Promise<RagEmbeddedChunk[]>;
   searchChunksByKeyword(query: string, limit: number): Promise<RagKeywordChunkHit[]>;

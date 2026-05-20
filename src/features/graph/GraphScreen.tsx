@@ -9,6 +9,7 @@ import { DEFAULT_CONVERSATION_GRAPH_OPTIONS } from "../../lib/services/graphServ
 import { formatDate } from "../../lib/format";
 import type {
   ConversationGraphEdge,
+  ConversationGraphNeighbor,
   ConversationGraphNode,
   ConversationGraphOptions,
   ConversationGraphSnapshot,
@@ -28,6 +29,9 @@ type Selection =
   | { type: "node"; id: string }
   | { type: "edge"; id: string }
   | undefined;
+
+const MIN_GRAPH_CONVERSATIONS = 10;
+const MAX_GRAPH_CONVERSATIONS = 2500;
 
 export function GraphScreen({ storage, imports, onOpenConversation }: GraphScreenProps) {
   const [threshold, setThreshold] = useState(DEFAULT_CONVERSATION_GRAPH_OPTIONS.similarityThreshold);
@@ -104,7 +108,7 @@ export function GraphScreen({ storage, imports, onOpenConversation }: GraphScree
     setError(undefined);
 
     try {
-      const nextReceipt = await storage.buildRagIndex((nextProgress) => setProgress(nextProgress));
+      const nextReceipt = await storage.buildGraphRagIndex(graphOptions, (nextProgress) => setProgress(nextProgress));
       setReceipt(nextReceipt);
       await loadGraph();
     } catch (indexError) {
@@ -262,7 +266,7 @@ function GraphControls({
 
         <label className="block">
           <span className="flex items-center justify-between gap-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Similarity
+            Minimum similarity
             <span>{Math.round(threshold * 100)}%</span>
           </span>
           <input
@@ -277,7 +281,7 @@ function GraphControls({
         </label>
 
         <label className="block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Max edges per conversation</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Neighbors per conversation</span>
           <select
             value={maxEdges}
             onChange={(event) => onMaxEdgesChange(Number(event.target.value))}
@@ -292,19 +296,29 @@ function GraphControls({
         </label>
 
         <label className="block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Max conversations</span>
-          <select
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Graph conversation cap</span>
+          <input
+            type="number"
+            min={MIN_GRAPH_CONVERSATIONS}
+            max={MAX_GRAPH_CONVERSATIONS}
+            step={10}
+            inputMode="numeric"
             value={maxConversations}
-            onChange={(event) => onMaxConversationsChange(Number(event.target.value))}
+            onChange={(event) => {
+              const nextValue = Number(event.target.value);
+              if (Number.isFinite(nextValue)) {
+                onMaxConversationsChange(nextValue);
+              }
+            }}
+            onBlur={() => onMaxConversationsChange(clampGraphConversationLimit(maxConversations))}
             className="mt-2 w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm text-slate-950 outline-none focus:border-slate-400 focus:bg-white"
-          >
-            {[100, 300, 500, 1000, 1500, 2000, 2500].map((value) => (
-              <option key={value} value={value}>
-                {value.toLocaleString()}
-              </option>
-            ))}
-          </select>
+          />
         </label>
+        {snapshot ? (
+          <p className="-mt-3 text-xs leading-5 text-slate-500">
+            Considering {snapshot.stats.cappedConversations.toLocaleString()} of {snapshot.stats.candidateConversations.toLocaleString()} eligible conversations.
+          </p>
+        ) : null}
 
         <label className="flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm text-slate-700">
           <input
@@ -337,6 +351,10 @@ function GraphSummary({ snapshot }: { snapshot?: ConversationGraphSnapshot }) {
     return <div className="rounded-lg border border-line bg-slate-50 p-3 text-sm text-slate-500">Loading graph metadata...</div>;
   }
 
+  const indexedInScope = `${snapshot.stats.embeddedConversations.toLocaleString()} / ${snapshot.stats.cappedConversations.toLocaleString()}`;
+  const excludedByCap = Math.max(0, snapshot.stats.candidateConversations - snapshot.stats.cappedConversations);
+  const missingChunkCount = snapshot.stats.indexMissingChunks + snapshot.stats.indexStaleChunks;
+
   return (
     <div className="space-y-3 rounded-lg border border-line bg-slate-50 p-3">
       <div className="flex flex-wrap gap-2">
@@ -350,14 +368,19 @@ function GraphSummary({ snapshot }: { snapshot?: ConversationGraphSnapshot }) {
       <dl className="grid grid-cols-2 gap-3 text-xs">
         <Metric label="Nodes" value={snapshot.nodes.length.toLocaleString()} />
         <Metric label="Edges" value={snapshot.edges.length.toLocaleString()} />
-        <Metric label="Clusters" value={snapshot.stats.communityCount.toLocaleString()} />
-        <Metric label="Graph chunks" value={snapshot.stats.embeddedChunks.toLocaleString()} />
-        <Metric label="Indexed" value={`${snapshot.stats.indexEmbeddedChunks.toLocaleString()} / ${snapshot.stats.indexTotalChunks.toLocaleString()}`} />
-        <Metric label="Missing" value={(snapshot.stats.indexMissingChunks + snapshot.stats.indexStaleChunks).toLocaleString()} />
+        <Metric label="In cap" value={`${snapshot.stats.cappedConversations.toLocaleString()} / ${snapshot.stats.candidateConversations.toLocaleString()}`} />
+        <Metric label="Indexed in cap" value={indexedInScope} />
+        <Metric label="Global chunks" value={`${snapshot.stats.indexEmbeddedChunks.toLocaleString()} / ${snapshot.stats.indexTotalChunks.toLocaleString()}`} />
+        <Metric label="Missing chunks" value={missingChunkCount.toLocaleString()} />
       </dl>
       {snapshot.status === "partial_index" ? (
         <p className="text-xs leading-5 text-amber-700">
-          Partial RAG index: {snapshot.stats.indexEmbeddedChunks.toLocaleString()} of {snapshot.stats.indexTotalChunks.toLocaleString()} chunks embedded.
+          Partial graph: {snapshot.stats.embeddedConversations.toLocaleString()} of {snapshot.stats.cappedConversations.toLocaleString()} capped conversations have embeddings.
+        </p>
+      ) : null}
+      {excludedByCap > 0 ? (
+        <p className="text-xs leading-5 text-slate-500">
+          Cap excludes {excludedByCap.toLocaleString()} eligible conversations from this graph view.
         </p>
       ) : null}
       {snapshot.labelError ? <p className="text-xs leading-5 text-amber-700">{snapshot.labelError}</p> : null}
@@ -435,12 +458,12 @@ function GraphMain({
           </p>
           {progress ? (
             <p className="mt-3 text-sm text-sky-200">
-              Indexed {progress.embeddedChunks.toLocaleString()} of {progress.totalChunks.toLocaleString()} chunks.
+              Indexed {progress.embeddedChunks.toLocaleString()} of {progress.totalChunks.toLocaleString()} graph-scope chunks.
             </p>
           ) : null}
           {receipt ? (
             <p className="mt-3 text-sm text-emerald-200">
-              Indexed {receipt.embeddedChunks.toLocaleString()} chunks.
+              Indexed {receipt.embeddedChunks.toLocaleString()} graph-scope chunks.
             </p>
           ) : null}
           <button
@@ -468,7 +491,7 @@ function GraphMain({
         <div className="absolute left-4 top-4 z-10 max-w-sm rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 shadow-soft">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">
-              Partial index: {snapshot.stats.indexEmbeddedChunks.toLocaleString()} / {snapshot.stats.indexTotalChunks.toLocaleString()} chunks
+              Partial graph: {snapshot.stats.embeddedConversations.toLocaleString()} / {snapshot.stats.cappedConversations.toLocaleString()} capped conversations
             </span>
             <button
               type="button"
@@ -537,9 +560,9 @@ function NodeInspector({
   onOpenConversation: (conversationId: string, messageId?: string) => void;
 }) {
   const community = snapshot.communities.find((item) => item.id === node.communityId);
-  const connected = snapshot.edges
-    .filter((edge) => edge.source === node.id || edge.target === node.id)
-    .sort((left, right) => right.similarity - left.similarity)
+  const neighbors = snapshot.neighbors
+    .filter((neighbor) => neighbor.nodeId === node.id)
+    .sort((left, right) => left.rank - right.rank)
     .slice(0, 6);
 
   return (
@@ -555,7 +578,7 @@ function NodeInspector({
         <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
           <Metric label="Messages" value={node.messageCount.toLocaleString()} />
           <Metric label="Chunks" value={node.chunkCount.toLocaleString()} />
-          <Metric label="Links" value={node.degree.toLocaleString()} />
+          <Metric label="Visible links" value={node.degree.toLocaleString()} />
           <Metric label="Updated" value={formatDate(node.updatedAt ?? node.createdAt)} />
         </dl>
         {community?.label ? (
@@ -575,30 +598,60 @@ function NodeInspector({
       </section>
 
       <section>
-        <h3 className="text-sm font-semibold text-slate-950">Top Connections</h3>
+        <h3 className="text-sm font-semibold text-slate-950">Nearest Neighbors</h3>
         <div className="mt-3 space-y-2">
-          {connected.length === 0 ? (
-            <p className="rounded-lg border border-line bg-slate-50 p-3 text-sm text-slate-500">No edges passed the current threshold.</p>
+          {neighbors.length === 0 ? (
+            <p className="rounded-lg border border-line bg-slate-50 p-3 text-sm text-slate-500">No nearest neighbors are available for this graph scope.</p>
           ) : (
-            connected.map((edge) => {
-              const otherNodeId = edge.source === node.id ? edge.target : edge.source;
-              const otherNode = snapshot.nodes.find((item) => item.id === otherNodeId);
-              return (
-                <button
-                  key={edge.id}
-                  type="button"
-                  onClick={() => otherNode && onOpenConversation(otherNode.id)}
-                  className="w-full rounded-lg border border-line bg-white p-3 text-left transition hover:bg-slate-50"
-                >
-                  <p className="break-words text-sm font-semibold text-slate-950">{otherNode?.title ?? "Unknown conversation"}</p>
-                  <p className="mt-1 text-xs text-slate-500">{Math.round(edge.similarity * 100)}% similarity</p>
-                </button>
-              );
-            })
+            neighbors.map((neighbor) => (
+              <NeighborButton
+                key={`${neighbor.nodeId}-${neighbor.neighborId}`}
+                neighbor={neighbor}
+                threshold={snapshot.options.similarityThreshold}
+                title={snapshot.nodes.find((item) => item.id === neighbor.neighborId)?.title ?? "Unknown conversation"}
+                onClick={() => onOpenConversation(neighbor.neighborId)}
+              />
+            ))
           )}
         </div>
       </section>
     </div>
+  );
+}
+
+function NeighborButton({
+  neighbor,
+  threshold,
+  title,
+  onClick
+}: {
+  neighbor: ConversationGraphNeighbor;
+  threshold: number;
+  title: string;
+  onClick: () => void;
+}) {
+  const isFiltered = neighbor.status === "filtered";
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={clsx(
+        "w-full rounded-lg border p-3 text-left transition hover:bg-slate-50",
+        isFiltered ? "border-dashed border-slate-300 bg-slate-50" : "border-line bg-white"
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 break-words text-sm font-semibold text-slate-950">{title}</p>
+        <span className="shrink-0 text-xs font-semibold text-slate-500">#{neighbor.rank}</span>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">{Math.round(neighbor.similarity * 100)}% similarity</p>
+      {isFiltered ? (
+        <p className="mt-2 inline-flex rounded-full bg-white px-2 py-1 text-xs font-semibold text-slate-500">
+          below {Math.round(threshold * 100)}% minimum
+        </p>
+      ) : null}
+    </button>
   );
 }
 
@@ -673,6 +726,14 @@ function Metric({ label, value }: { label: string; value: string }) {
 
 function formatGraphStatus(status: ConversationGraphSnapshot["status"]): string {
   return status === "partial_index" ? "partial index" : status.replace("_", " ");
+}
+
+function clampGraphConversationLimit(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_CONVERSATION_GRAPH_OPTIONS.maxConversations;
+  }
+
+  return Math.max(MIN_GRAPH_CONVERSATIONS, Math.min(MAX_GRAPH_CONVERSATIONS, Math.round(value)));
 }
 
 function CenteredState({

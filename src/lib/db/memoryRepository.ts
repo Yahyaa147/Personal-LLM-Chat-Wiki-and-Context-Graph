@@ -484,9 +484,11 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
     provider: ChunkEmbeddingRecord["provider"],
     model: string,
     answerModel: RagAnswerModel,
-    hasApiKey: boolean
+    hasApiKey: boolean,
+    conversationIds?: string[]
   ): Promise<RagIndexStatus> {
-    const indexedChunks = this.importedChunks();
+    const scope = conversationIds === undefined ? undefined : new Set(conversationIds);
+    const indexedChunks = this.importedChunks().filter((chunk) => !scope || scope.has(chunk.conversationId));
     const matchingEmbeddings = this.chunkEmbeddings.filter(
       (embedding) => embedding.provider === provider && embedding.model === model
     );
@@ -521,8 +523,10 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
   async listChunksNeedingEmbedding(
     provider: ChunkEmbeddingRecord["provider"],
     model: string,
-    limit: number
+    limit: number,
+    conversationIds?: string[]
   ): Promise<RagChunkForEmbedding[]> {
+    const scope = conversationIds === undefined ? undefined : new Set(conversationIds);
     const matchingByChunk = new Map(
       this.chunkEmbeddings
         .filter((embedding) => embedding.provider === provider && embedding.model === model)
@@ -530,6 +534,7 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
     );
 
     return this.importedChunks()
+      .filter((chunk) => !scope || scope.has(chunk.conversationId))
       .filter((chunk) => matchingByChunk.get(chunk.id)?.contentHash !== chunk.contentHash)
       .slice(0, limit)
       .map((chunk) => ({
