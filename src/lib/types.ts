@@ -118,6 +118,28 @@ export type ArchiveStats = {
   };
 };
 
+export type MlTopicPrediction = {
+  conversationId: string;
+  title: string;
+  predictedLabel: string;
+  confidence: number;
+  modelName: string;
+  predictedAt: string;
+};
+
+export type MlTopicSnapshot = {
+  predictions: MlTopicPrediction[];
+  labelCounts: {
+    label: string;
+    count: number;
+    averageConfidence: number;
+  }[];
+  predictedConversationCount: number;
+  totalConversationCount: number;
+  modelName?: string;
+  lastPredictedAt?: string;
+};
+
 export type StoredMessage = {
   id: string;
   conversationId: string;
@@ -259,11 +281,25 @@ export type RagAnswerDiagnostics = {
   citationQuality: CitationQuality;
 };
 
+export type RagAnswerStatus = "answered" | "insufficient_context" | "not_ready" | "error";
+
+export type RagAskHistoryTurn = {
+  question: string;
+  answer: string;
+  status: RagAnswerStatus;
+  generatedAt?: string;
+  sources?: {
+    conversationTitle: string;
+    snippet: string;
+    score?: number;
+  }[];
+};
+
 export type RagAnswer = {
   question: string;
   answer: string;
   sources: RagSource[];
-  status: "answered" | "insufficient_context" | "not_ready" | "error";
+  status: RagAnswerStatus;
   provider: "Gemini" | "Mock";
   model: RagAnswerModel;
   generatedAt: string;

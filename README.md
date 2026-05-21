@@ -18,6 +18,7 @@ Implemented now:
 - build a manual Gemini RAG index from chunks;
 - run semantic chunk search;
 - ask the archive a grounded question and inspect cited source chunks;
+- train an optional local scikit-learn topic classifier from labeled conversation text;
 - run parser/import tests with fake data only.
 
 Not implemented yet:
@@ -93,6 +94,17 @@ Run tests:
 ```bash
 npm test
 ```
+
+Optional local ML topic classifier:
+
+```bash
+pip install -r ml/requirements.txt
+python ml/topic_classifier.py train --data ml/sample_labels.csv
+```
+
+The app includes an optional ML Topics screen. Train with scikit-learn, then run prediction with `--sync-db` to write labels back into the local SQLite database for the app to display.
+
+See [`ml/README.md`](ml/README.md) for the full export, train, predict, and sync flow.
 
 ## Folder Structure Summary
 

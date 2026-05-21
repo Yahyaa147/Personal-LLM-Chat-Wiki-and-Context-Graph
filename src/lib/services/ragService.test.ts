@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryContextGraphRepository } from "../db/memoryRepository";
 import type { RagAiProvider, RagGenerateResult } from "./ragProvider";
-import { RagService, buildGroundedPrompt, checkCitationQuality, cosineSimilarity, rankChunks } from "./ragService";
+import {
+  RagService,
+  buildAskRetrievalQuery,
+  buildGroundedPrompt,
+  buildRetrievalQueries,
+  checkCitationQuality,
+  cosineSimilarity,
+  rankChunks
+} from "./ragService";
 
 describe("RagService utilities", () => {
   it("ranks chunks by cosine similarity", () => {
@@ -70,6 +78,74 @@ describe("RagService utilities", () => {
     expect(prompt).toContain("[S1]");
     expect(prompt).toContain("What was decided?");
     expect(prompt).toContain("Use Gemini for demo-safe RAG.");
+  });
+
+  it("constructs a contextual Ask retrieval query from recent turns", () => {
+    const query = buildAskRetrievalQuery("What about that?", [
+      {
+        question: "Old question",
+        answer: "Old answer",
+        status: "answered",
+        sources: [{ conversationTitle: "Old title", snippet: "Old snippet", score: 0.8 }]
+      },
+      {
+        question: "Why keep indexing manual?",
+        answer: "Manual indexing avoids surprise API calls. [S1]",
+        status: "answered",
+        sources: [{ conversationTitle: "RAG planning", snippet: "Manual indexing avoids surprise API calls.", score: 0.9 }]
+      },
+      {
+        question: "Was there any anger?",
+        answer: "I do not have enough indexed archive context to answer that yet.",
+        status: "insufficient_context",
+        sources: [{ conversationTitle: "Mood notes", snippet: "No direct anger evidence.", score: 0.51 }]
+      },
+      {
+        question: "What provider won?",
+        answer: "Gemini was selected. [S1]",
+        status: "answered",
+        sources: [{ conversationTitle: "Provider choice", snippet: "Use Gemini for demo-safe RAG.", score: 0.95 }]
+      }
+    ]);
+
+    expect(query).toContain("What about that?");
+    expect(query).toContain("Why keep indexing manual?");
+    expect(query).toContain("What provider won?");
+    expect(query).toContain("Provider choice Use Gemini for demo-safe RAG.");
+    expect(query).not.toContain("Old question");
+    expect(query).not.toContain("I do not have enough indexed archive context");
+    expect(query).not.toContain("Previous question");
+  });
+
+  it("expands typo-heavy valuation questions into domain retrieval terms", () => {
+    const queries = buildRetrievalQueries("I would like to see my valution text infos");
+    const combined = queries.join(" ");
+
+    expect(combined).toContain("valuation");
+    expect(combined).toContain("değerleme");
+    expect(combined).toContain("miras");
+    expect(combined).toContain("tarla");
+    expect(combined).toContain("information");
+  });
+
+  it("includes Ask session context in grounded prompts without making it evidence", () => {
+    const prompt = buildGroundedPrompt(
+      "What about that?",
+      [sourceFixture(1)],
+      [
+        {
+          question: "What provider won?",
+          answer: "Gemini was selected. [S1]",
+          status: "answered",
+          sources: [{ conversationTitle: "Provider choice", snippet: "Use Gemini for demo-safe RAG.", score: 0.95 }]
+        }
+      ]
+    );
+
+    expect(prompt).toContain("Recent Ask session context:");
+    expect(prompt).toContain("Turn 1 question: What provider won?");
+    expect(prompt).toContain("Do not treat prior Ask answers as source evidence.");
+    expect(prompt).toContain("Use only the sources below");
   });
 
   it("passes when citations map to returned sources", () => {
@@ -470,6 +546,33 @@ describe("RagService", () => {
     expect(answer.diagnostics.rerankModeUsed).toBe("local");
     expect(answer.diagnostics.rerankFallbackReason).toContain("no usable relevance scores");
   });
+
+  it("uses recent Ask history to retrieve follow-up evidence without an extra generation call", async () => {
+    const repository = await buildHybridRepository();
+    const provider = new CountingHybridProvider();
+    const service = new RagService(repository, provider);
+
+    const answer = await service.askArchive("What about that?", [
+      {
+        question: "Tell me about the alpha decision.",
+        answer: "The alpha decision was to keep indexing manual. [S1]",
+        status: "answered",
+        sources: [
+          {
+            conversationTitle: "Alpha decision",
+            snippet: "The alpha decision was to keep indexing manual.",
+            score: 0.9
+          }
+        ]
+      }
+    ]);
+
+    expect(answer.status).toBe("answered");
+    expect(answer.sources[0]).toMatchObject({ chunkId: "chunk-keyword" });
+    expect(provider.answerCalls).toBe(1);
+    expect(provider.prompts[0]).toContain("Recent Ask session context:");
+    expect(provider.prompts[0]).toContain("Tell me about the alpha decision.");
+  });
 });
 
 class TestProvider implements RagAiProvider {
@@ -576,6 +679,20 @@ class HybridProvider extends TestProvider {
     return {
       text: "The alpha decision is documented here. [S1]"
     };
+  }
+}
+
+class CountingHybridProvider extends HybridProvider {
+  answerCalls = 0;
+  prompts: string[] = [];
+
+  async generateAnswer(prompt?: string): Promise<RagGenerateResult> {
+    this.answerCalls += 1;
+    if (prompt) {
+      this.prompts.push(prompt);
+    }
+
+    return super.generateAnswer();
   }
 }
 

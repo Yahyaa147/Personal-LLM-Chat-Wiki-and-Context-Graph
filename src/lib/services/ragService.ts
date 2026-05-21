@@ -5,6 +5,7 @@ import type {
   CitationClaimRow,
   ChunkEmbeddingRecord,
   CitationQuality,
+  RagAskHistoryTurn,
   RagAnswer,
   RagAnswerModel,
   RagAnswerDiagnostics,
@@ -22,7 +23,9 @@ import {
   type RagAiProvider
 } from "./ragProvider";
 
-const EMBEDDING_BATCH_SIZE = 8;
+const EMBEDDING_BATCH_SIZE = 4;
+const GEMINI_EMBEDDING_BATCH_TOKEN_BUDGET = 6000;
+const GEMINI_EMBEDDING_BATCH_DELAY_MS = 15000;
 const SEMANTIC_RESULT_LIMIT = 20;
 const ASK_SOURCE_LIMIT = 6;
 const VECTOR_CANDIDATE_LIMIT = 40;
@@ -30,6 +33,56 @@ const KEYWORD_CANDIDATE_LIMIT = 40;
 const RERANK_CANDIDATE_LIMIT = 30;
 const SEMANTIC_MIN_SCORE = 0.35;
 const ASK_MIN_SCORE = 0.5;
+const ASK_HISTORY_LIMIT = 3;
+const ASK_HISTORY_ANSWER_PREVIEW_LENGTH = 360;
+const ASK_HISTORY_SOURCE_PREVIEW_LENGTH = 220;
+const RETRIEVAL_QUERY_LIMIT = 5;
+
+const RETRIEVAL_EXPANSION_GROUPS = [
+  {
+    triggers: [
+      "valuation",
+      "valution",
+      "value",
+      "values",
+      "asset",
+      "assets",
+      "property",
+      "land",
+      "inheritance",
+      "share",
+      "distribution",
+      "cash",
+      "deger",
+      "değer",
+      "degerleme",
+      "değerleme",
+      "varlik",
+      "varlık",
+      "miras",
+      "arsa",
+      "tarla",
+      "nakit",
+      "paylasim",
+      "paylaşım",
+      "dagitim",
+      "dağıtım"
+    ],
+    expansion: "valuation value asset property land inheritance distribution cash değer değerleme varlık miras arsa tarla nakit paylaşım dağıtım"
+  },
+  {
+    triggers: ["exam", "study", "school", "homework", "sınav", "sinav", "ders", "ödev", "odev", "matris", "integral"],
+    expansion: "exam study school homework sınav ders ödev matris integral çalışma konu anlatımı"
+  },
+  {
+    triggers: ["travel", "trip", "roadtrip", "route", "gezi", "seyahat", "avrupa", "paris", "amsterdam", "köln", "koln"],
+    expansion: "travel trip roadtrip route gezi seyahat avrupa paris amsterdam köln brüksel stuttgart plan"
+  },
+  {
+    triggers: ["react", "typescript", "code", "software", "web", "app", "component", "frontend", "kod", "yazılım"],
+    expansion: "react typescript code software web app component frontend kod yazılım proje"
+  }
+] as const;
 
 type RetrievalPurpose = "semantic" | "ask";
 
@@ -99,11 +152,14 @@ export class RagService {
       }
 
       currentBatch += 1;
-      const vectors = await this.provider.embedTexts(chunks.map((chunk) => chunk.text));
+      const batch = this.provider.name === "Gemini"
+        ? selectEmbeddingBatch(chunks, GEMINI_EMBEDDING_BATCH_TOKEN_BUDGET)
+        : chunks;
+      const vectors = await this.provider.embedTexts(batch.map((chunk) => chunk.text));
       const embeddedAt = new Date().toISOString();
 
       await this.repository.saveChunkEmbeddings(
-        chunks.map((chunk, index): ChunkEmbeddingRecord => {
+        batch.map((chunk, index): ChunkEmbeddingRecord => {
           const vector = vectors[index] ?? [];
           return {
             chunkId: chunk.id,
@@ -117,13 +173,17 @@ export class RagService {
         })
       );
 
-      embeddedChunks += chunks.length;
+      embeddedChunks += batch.length;
       onProgress?.({
         embeddedChunks,
         totalChunks: totalToEmbed,
         currentBatch,
         totalBatches
       });
+
+      if (this.provider.name === "Gemini" && embeddedChunks < totalToEmbed) {
+        await delay(GEMINI_EMBEDDING_BATCH_DELAY_MS);
+      }
     }
 
     const finalStatus = await this.getIndexStatus(conversationIds);
@@ -147,10 +207,11 @@ export class RagService {
     return (await this.retrieveSources(trimmed, limit, "semantic")).sources;
   }
 
-  async askArchive(question: string): Promise<RagAnswer> {
+  async askArchive(question: string, history: RagAskHistoryTurn[] = []): Promise<RagAnswer> {
     const trimmed = question.trim();
     const generatedAt = new Date().toISOString();
     const model = await this.getAnswerModel();
+    const normalizedHistory = normalizeAskHistory(history);
 
     if (!trimmed) {
       return {
@@ -166,7 +227,8 @@ export class RagService {
     }
 
     await this.requireProviderReady();
-    const retrieval = await this.retrieveSources(trimmed, ASK_SOURCE_LIMIT, "ask", model);
+    const retrievalQuery = buildAskRetrievalQuery(trimmed, normalizedHistory);
+    const retrieval = await this.retrieveSources(retrievalQuery, ASK_SOURCE_LIMIT, "ask", model);
     const sources = retrieval.sources;
     if (sources.length === 0) {
       return {
@@ -187,7 +249,7 @@ export class RagService {
       };
     }
 
-    const prompt = buildGroundedPrompt(trimmed, sources);
+    const prompt = buildGroundedPrompt(trimmed, sources, normalizedHistory);
     const generated = await this.provider.generateAnswer(prompt, model);
     const answer = generated.text.trim();
     const usage = generated.usage ?? estimateUsage(prompt, answer);
@@ -227,9 +289,11 @@ export class RagService {
     purpose: RetrievalPurpose,
     model?: RagAnswerModel
   ): Promise<{ sources: RagSource[]; diagnostics: RagAnswerDiagnostics }> {
+    const retrievalQueries = buildRetrievalQueries(query);
+    const retrievalText = retrievalQueries.join("\n");
     const [embeddedChunks, keywordHits] = await Promise.all([
       this.repository.listEmbeddedChunks(this.provider.name, GEMINI_EMBEDDING_MODEL),
-      this.repository.searchChunksByKeyword(query, KEYWORD_CANDIDATE_LIMIT)
+      this.searchKeywordVariants(retrievalQueries)
     ]);
 
     if (embeddedChunks.length === 0 && keywordHits.length === 0) {
@@ -239,9 +303,9 @@ export class RagService {
       };
     }
 
-    const [queryVector] = embeddedChunks.length > 0 ? await this.provider.embedTexts([query]) : [[]];
+    const [queryVector] = embeddedChunks.length > 0 ? await this.provider.embedTexts([retrievalText]) : [[]];
     const vectorCandidates = rankVectorCandidates(queryVector, embeddedChunks, VECTOR_CANDIDATE_LIMIT);
-    const localCandidates = mergeHybridCandidates(query, vectorCandidates, keywordHits)
+    const localCandidates = mergeHybridCandidates(retrievalText, vectorCandidates, keywordHits)
       .sort(compareHybridCandidates)
       .slice(0, RERANK_CANDIDATE_LIMIT);
     const requestedRerankMode = await this.getRerankMode();
@@ -324,6 +388,27 @@ export class RagService {
     }
   }
 
+  private async searchKeywordVariants(queries: string[]): Promise<RagKeywordChunkHit[]> {
+    const querySet = uniqueNonEmpty(queries).slice(0, RETRIEVAL_QUERY_LIMIT);
+    const hitGroups = await Promise.all(
+      querySet.map((variant) => this.repository.searchChunksByKeyword(variant, KEYWORD_CANDIDATE_LIMIT))
+    );
+    const bestByChunk = new Map<string, RagKeywordChunkHit>();
+
+    for (const hits of hitGroups) {
+      for (const hit of hits) {
+        const current = bestByChunk.get(hit.id);
+        if (!current || hit.keywordRank < current.keywordRank) {
+          bestByChunk.set(hit.id, hit);
+        }
+      }
+    }
+
+    return [...bestByChunk.values()]
+      .sort((left, right) => left.keywordRank - right.keywordRank || left.id.localeCompare(right.id))
+      .slice(0, KEYWORD_CANDIDATE_LIMIT);
+  }
+
   private async getAnswerModel(): Promise<RagAnswerModel> {
     try {
       return (await loadAppSettings()).ragAnswerModel;
@@ -346,6 +431,35 @@ export class RagService {
       throw new Error("Add a Gemini API key in Settings before using RAG.");
     }
   }
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds));
+}
+
+function selectEmbeddingBatch<T extends { text: string; tokenCount?: number }>(chunks: T[], tokenBudget: number): T[] {
+  const selected: T[] = [];
+  let totalTokens = 0;
+
+  for (const chunk of chunks) {
+    const chunkTokens = estimateChunkTokens(chunk);
+    if (selected.length > 0 && totalTokens + chunkTokens > tokenBudget) {
+      break;
+    }
+
+    selected.push(chunk);
+    totalTokens += chunkTokens;
+  }
+
+  return selected.length > 0 ? selected : chunks.slice(0, 1);
+}
+
+function estimateChunkTokens(chunk: { text: string; tokenCount?: number }): number {
+  if (typeof chunk.tokenCount === "number" && Number.isFinite(chunk.tokenCount) && chunk.tokenCount > 0) {
+    return chunk.tokenCount;
+  }
+
+  return Math.max(1, Math.ceil(chunk.text.length / 4));
 }
 
 function emptyDiagnostics(): RagAnswerDiagnostics {
@@ -561,6 +675,69 @@ function sourceScoreBreakdown(source: RagSource): RagAnswerDiagnostics["topScore
   };
 }
 
+function normalizeAskHistory(history: RagAskHistoryTurn[]): RagAskHistoryTurn[] {
+  return history
+    .slice(-ASK_HISTORY_LIMIT)
+    .map((turn) => ({
+      question: previewText(turn.question, ASK_HISTORY_ANSWER_PREVIEW_LENGTH),
+      answer: turn.status === "answered" ? previewText(turn.answer, ASK_HISTORY_ANSWER_PREVIEW_LENGTH) : "",
+      status: turn.status,
+      generatedAt: turn.generatedAt,
+      sources: (turn.sources ?? []).slice(0, 3).map((source) => ({
+        conversationTitle: previewText(source.conversationTitle, 120),
+        snippet: previewText(source.snippet, ASK_HISTORY_SOURCE_PREVIEW_LENGTH),
+        score: source.score
+      }))
+    }))
+    .filter((turn) => turn.question.length > 0);
+}
+
+export function buildAskRetrievalQuery(question: string, history: RagAskHistoryTurn[] = []): string {
+  const normalizedHistory = normalizeAskHistory(history);
+  if (normalizedHistory.length === 0) {
+    return question;
+  }
+
+  const historyText = normalizedHistory.flatMap((turn) => [
+    turn.question,
+    turn.answer,
+    ...(turn.sources ?? []).map((source) => `${source.conversationTitle} ${source.snippet}`)
+  ]);
+
+  return [question, ...historyText].filter((part) => part.trim().length > 0).join("\n\n");
+}
+
+export function buildRetrievalQueries(query: string): string[] {
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery) {
+    return [];
+  }
+
+  const variants = [query, normalizedQuery, spellingNormalizedQuery(normalizedQuery)];
+  const matchedExpansions = RETRIEVAL_EXPANSION_GROUPS
+    .filter((group) => group.triggers.some((trigger) => normalizedQuery.includes(trigger)))
+    .map((group) => group.expansion);
+
+  if (matchedExpansions.length > 0) {
+    variants.push(`${query}\n${matchedExpansions.join("\n")}`);
+    variants.push(...matchedExpansions);
+  }
+
+  return uniqueNonEmpty(variants);
+}
+
+function spellingNormalizedQuery(query: string): string {
+  return query
+    .replace(/\bvalution\b/g, "valuation")
+    .replace(/\binfos\b/g, "information")
+    .replace(/\binfo\b/g, "information")
+    .replace(/\bdegerleme\b/g, "değerleme")
+    .replace(/\bdeger\b/g, "değer")
+    .replace(/\bvarlik\b/g, "varlık")
+    .replace(/\bpaylasim\b/g, "paylaşım")
+    .replace(/\bdagitim\b/g, "dağıtım");
+}
+
 function buildRerankPrompt(question: string, candidates: HybridCandidate[]): string {
   const payload = candidates.map((candidate, index) => ({
     rank: index + 1,
@@ -608,6 +785,23 @@ function parseRerankJson(text: string): Map<string, { score: number; reason?: st
 
 function normalizeSearchText(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function uniqueNonEmpty(values: string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+
+  for (const value of values) {
+    const normalized = value.replace(/\s+/g, " ").trim();
+    if (!normalized || seen.has(normalized)) {
+      continue;
+    }
+
+    seen.add(normalized);
+    unique.push(value.trim());
+  }
+
+  return unique;
 }
 
 function normalizeConversationScope(conversationIds?: string[]): string[] | undefined {
@@ -923,7 +1117,41 @@ export function rankChunks(queryVector: number[], chunks: RagEmbeddedChunk[], li
     }));
 }
 
-export function buildGroundedPrompt(question: string, sources: RagSource[]): string {
+function buildAskSessionContext(history: RagAskHistoryTurn[]): string {
+  const normalizedHistory = normalizeAskHistory(history);
+  if (normalizedHistory.length === 0) {
+    return "None.";
+  }
+
+  return normalizedHistory
+    .map((turn, index) => {
+      const parts = [`Turn ${index + 1} question: ${turn.question}`, `Turn ${index + 1} status: ${turn.status}`];
+      if (turn.answer) {
+        parts.push(`Turn ${index + 1} answer summary: ${turn.answer}`);
+      }
+      if (turn.sources?.length) {
+        parts.push(
+          `Turn ${index + 1} prior source leads: ${turn.sources
+            .map((source) => `${source.conversationTitle}: ${source.snippet}`)
+            .join(" | ")}`
+        );
+      }
+
+      return parts.join("\n");
+    })
+    .join("\n\n");
+}
+
+function previewText(text: string, maxLength: number): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+
+  return `${normalized.slice(0, maxLength).trim()}...`;
+}
+
+export function buildGroundedPrompt(question: string, sources: RagSource[], history: RagAskHistoryTurn[] = []): string {
   const sourceText = sources
     .map(
       (source) => `[S${source.sourceNumber}]
@@ -937,6 +1165,10 @@ ${source.text}`
   return `You answer questions about a local archive of AI conversations.
 Use only the sources below. If the sources do not contain enough evidence, say you do not have enough information.
 Cite claims with source IDs like [S1] and [S2]. Do not cite sources that were not provided.
+Use recent Ask session context only to understand follow-up references. Do not treat prior Ask answers as source evidence.
+
+Recent Ask session context:
+${buildAskSessionContext(history)}
 
 Question:
 ${question}

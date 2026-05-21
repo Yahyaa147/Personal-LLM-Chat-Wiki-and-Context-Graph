@@ -250,6 +250,20 @@ export async function initializeSqliteSchema(db: DatabaseLike): Promise<void> {
   `
   );
 
+  await execute(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS ml_topic_predictions (
+      conversation_id TEXT PRIMARY KEY,
+      predicted_label TEXT NOT NULL,
+      confidence REAL NOT NULL,
+      model_name TEXT NOT NULL,
+      predicted_at TEXT NOT NULL,
+      FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+    )
+  `
+  );
+
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_source_imports_hash ON source_imports(file_hash)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_conversations_source_import ON conversations(source_import_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_messages_conversation_order ON messages(conversation_id, order_index)");
@@ -261,6 +275,7 @@ export async function initializeSqliteSchema(db: DatabaseLike): Promise<void> {
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_edges_from ON graph_edges(from_node_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_edges_to ON graph_edges(to_node_id)");
   await execute(db, "CREATE INDEX IF NOT EXISTS idx_graph_label_cache_lookup ON graph_label_cache(fingerprint, provider, model)");
+  await execute(db, "CREATE INDEX IF NOT EXISTS idx_ml_topic_predictions_label ON ml_topic_predictions(predicted_label)");
   await rebuildChunkFtsIndex(db);
 }
 

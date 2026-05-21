@@ -3,6 +3,7 @@ import { ImportScreen } from "./features/import/ImportScreen";
 import { ImportsScreen } from "./features/imports/ImportsScreen";
 import { AskScreen } from "./features/ask/AskScreen";
 import { GraphScreen } from "./features/graph/GraphScreen";
+import { MlTopicsScreen } from "./features/ml/MlTopicsScreen";
 import { ConversationsScreen } from "./features/conversations/ConversationsScreen";
 import { FavoritesScreen } from "./features/favorites/FavoritesScreen";
 import { SearchScreen } from "./features/search/SearchScreen";
@@ -346,6 +347,10 @@ export default function App() {
 
     if (activeView === "graph") {
       return <GraphScreen storage={storage} imports={imports} onOpenConversation={openConversation} />;
+    }
+
+    if (activeView === "ml") {
+      return <MlTopicsScreen storage={storage} onOpenConversation={openConversation} />;
     }
 
     if (activeView === "conversations") {

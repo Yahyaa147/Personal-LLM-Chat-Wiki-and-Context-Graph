@@ -1,21 +1,28 @@
-import { AlertTriangle, ArrowRight, BrainCircuit, Loader2, RefreshCw, Send } from "lucide-react";
+import { AlertTriangle, ArrowRight, BrainCircuit, Loader2, Plus, RefreshCw, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusPill } from "../../components/StatusPill";
 import type { AppStorage } from "../../lib/database";
 import { getErrorMessage } from "../../lib/errorMessage";
 import { formatDate, roleLabel } from "../../lib/format";
-import type { RagAnswer, RagIndexProgress, RagIndexReceipt, RagIndexStatus, RagSource } from "../../lib/types";
+import type { RagAnswer, RagAskHistoryTurn, RagIndexProgress, RagIndexReceipt, RagIndexStatus, RagSource } from "../../lib/types";
 
 type AskScreenProps = {
   storage: AppStorage;
   onOpenConversation: (conversationId: string, messageId?: string) => void;
 };
 
+type AskTurn = {
+  id: string;
+  question: string;
+  answer: RagAnswer;
+  createdAt: string;
+};
+
 export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
   const [status, setStatus] = useState<RagIndexStatus | undefined>();
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<RagAnswer | undefined>();
+  const [turns, setTurns] = useState<AskTurn[]>([]);
   const [receipt, setReceipt] = useState<RagIndexReceipt | undefined>();
   const [progress, setProgress] = useState<RagIndexProgress | undefined>();
   const [isLoadingStatus, setIsLoadingStatus] = useState(false);
@@ -65,15 +72,30 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
 
     setIsAsking(true);
     setError(undefined);
-    setAnswer(undefined);
 
     try {
-      setAnswer(await storage.askArchive(trimmed));
+      const nextAnswer = await storage.askArchive(trimmed, buildAskHistory(turns));
+      setTurns((currentTurns) => [
+        ...currentTurns,
+        {
+          id: `ask-turn-${Date.now()}-${currentTurns.length + 1}`,
+          question: trimmed,
+          answer: nextAnswer,
+          createdAt: nextAnswer.generatedAt
+        }
+      ]);
+      setQuestion("");
     } catch (askError) {
       setError(getErrorMessage(askError, "Could not ask the archive."));
     } finally {
       setIsAsking(false);
     }
+  }
+
+  function startNewChat() {
+    setTurns([]);
+    setQuestion("");
+    setError(undefined);
   }
 
   return (
@@ -162,55 +184,103 @@ export function AskScreen({ storage, onOpenConversation }: AskScreenProps) {
             </label>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-500">Answers are constrained to retrieved source chunks and cite source IDs.</p>
-              <button
-                type="button"
-                onClick={() => void askArchive()}
-                disabled={isAsking || !status?.ready || question.trim().length === 0}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isAsking ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
-                {isAsking ? "Asking..." : "Ask"}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={startNewChat}
+                  disabled={isAsking || (turns.length === 0 && question.trim().length === 0)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  New Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void askArchive()}
+                  disabled={isAsking || !status?.ready || question.trim().length === 0}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-900 bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isAsking ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
+                  {isAsking ? "Asking..." : "Ask"}
+                </button>
+              </div>
             </div>
           </section>
 
           {error ? <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</section> : null}
 
-          {answer ? (
-            <section className="rounded-lg border border-line bg-white p-5 shadow-soft">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-950">Answer</h2>
-                <StatusPill tone={answer.status === "answered" ? "success" : "warning"}>{answer.status.replace("_", " ")}</StatusPill>
-                <StatusPill>{answer.model}</StatusPill>
-              </div>
-              {answer.status === "insufficient_context" ? (
-                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-                  <div className="flex items-start gap-3">
-                    <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
-                    <div>
-                      <p className="font-semibold">I could not answer confidently from the indexed archive.</p>
-                      {answer.diagnostics.evidenceReason ? <p className="mt-1">{answer.diagnostics.evidenceReason}</p> : null}
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-              <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-800">{answer.answer}</p>
-              <AnswerEvidence answer={answer} />
-              {answer.sources.length > 0 ? (
-                <div className="mt-5 space-y-3">
-                  <h3 className="text-sm font-semibold text-slate-950">
-                    {answer.status === "answered" ? "Sources" : "Closest Source Leads"}
-                  </h3>
-                  {answer.sources.map((source) => (
-                    <SourceCard key={source.id} source={source} onOpenConversation={onOpenConversation} />
-                  ))}
-                </div>
-              ) : null}
+          {turns.length > 0 ? (
+            <section className="space-y-4">
+              {turns.map((turn) => (
+                <AskTurnCard key={turn.id} turn={turn} onOpenConversation={onOpenConversation} />
+              ))}
             </section>
           ) : null}
         </section>
       </div>
     </main>
+  );
+}
+
+function buildAskHistory(turns: AskTurn[]): RagAskHistoryTurn[] {
+  return turns.slice(-3).map((turn) => ({
+    question: turn.question,
+    answer: turn.answer.status === "answered" ? turn.answer.answer : "",
+    status: turn.answer.status,
+    generatedAt: turn.answer.generatedAt,
+    sources: turn.answer.sources.slice(0, 3).map((source) => ({
+      conversationTitle: source.conversationTitle,
+      snippet: source.snippet,
+      score: source.score
+    }))
+  }));
+}
+
+function AskTurnCard({
+  turn,
+  onOpenConversation
+}: {
+  turn: AskTurn;
+  onOpenConversation: (conversationId: string, messageId?: string) => void;
+}) {
+  const answer = turn.answer;
+
+  return (
+    <section className="rounded-lg border border-line bg-white p-5 shadow-soft">
+      <div className="border-l-2 border-slate-300 pl-4">
+        <p className="text-xs font-semibold text-slate-500">Question</p>
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-900">{turn.question}</p>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <h2 className="text-base font-semibold text-slate-950">Answer</h2>
+        <StatusPill tone={answer.status === "answered" ? "success" : "warning"}>{answer.status.replace("_", " ")}</StatusPill>
+        <StatusPill>{answer.model}</StatusPill>
+        <span className="text-xs text-slate-500">{formatDate(turn.createdAt)}</span>
+      </div>
+      {answer.status === "insufficient_context" ? (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+          <div className="flex items-start gap-3">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">I could not answer confidently from the indexed archive.</p>
+              {answer.diagnostics.evidenceReason ? <p className="mt-1">{answer.diagnostics.evidenceReason}</p> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-800">{answer.answer}</p>
+      <AnswerEvidence answer={answer} />
+      {answer.sources.length > 0 ? (
+        <div className="mt-5 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-950">
+            {answer.status === "answered" ? "Sources" : "Closest Source Leads"}
+          </h3>
+          {answer.sources.map((source) => (
+            <SourceCard key={source.id} source={source} onOpenConversation={onOpenConversation} />
+          ))}
+        </div>
+      ) : null}
+    </section>
   );
 }
 

@@ -485,11 +485,41 @@ fn gemini_api_key(app: &AppHandle) -> Result<String, String> {
 }
 
 fn gemini_error_message(body: &JsonValue, fallback: &str) -> String {
-    body.get("error")
+    let provider_message = body
+        .get("error")
         .and_then(|error| error.get("message"))
         .and_then(JsonValue::as_str)
-        .map(|message| format!("{fallback} {message}"))
-        .unwrap_or_else(|| fallback.to_string())
+        .unwrap_or("");
+
+    let provider_status = body
+        .get("error")
+        .and_then(|error| error.get("status"))
+        .and_then(JsonValue::as_str)
+        .unwrap_or("");
+
+    let provider_code = body
+        .get("error")
+        .and_then(|error| error.get("code"))
+        .and_then(JsonValue::as_i64);
+
+    let quota_limited = provider_code == Some(429)
+        || provider_status == "RESOURCE_EXHAUSTED"
+        || provider_message.to_lowercase().contains("quota")
+        || provider_message.to_lowercase().contains("rate limit");
+
+    if quota_limited {
+        return if provider_message.is_empty() {
+            format!("{fallback} Gemini quota or rate limit was exceeded. Wait for quota to reset, reduce the graph scope, switch the reranker to Local, or check Gemini billing and rate limits.")
+        } else {
+            format!("{fallback} Gemini quota or rate limit was exceeded. Wait for quota to reset, reduce the graph scope, switch the reranker to Local, or check Gemini billing and rate limits. Details: {provider_message}")
+        };
+    }
+
+    if provider_message.is_empty() {
+        fallback.to_string()
+    } else {
+        format!("{fallback} {provider_message}")
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

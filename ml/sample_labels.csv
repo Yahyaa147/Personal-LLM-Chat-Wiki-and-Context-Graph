@@ -1,0 +1,9 @@
+conversation_id,title,label,text
+sample-1,React component bug,coding,How can I fix this React state update and make the component render correctly
+sample-2,Python data analysis,coding,I need a Python script that reads CSV data and creates a chart
+sample-3,Exam study plan,school,Create a study plan for my biology exam next week
+sample-4,Essay outline,school,Help me outline an essay with introduction body paragraphs and conclusion
+sample-5,Research notes,research,Summarize these notes about machine learning papers and compare the methods
+sample-6,Project sources,research,Find important claims from these articles and organize them as evidence
+sample-7,Weekly tasks,planning,Plan my week and split the work into small tasks
+sample-8,Deadline checklist,planning,Make a checklist for finishing the school project before Friday

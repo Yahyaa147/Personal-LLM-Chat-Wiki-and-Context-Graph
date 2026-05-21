@@ -7,6 +7,12 @@ const fakeStorage: AppStorage = {
   previewImport: vi.fn(),
   confirmImport: vi.fn(),
   getArchiveStats: vi.fn(),
+  getMlTopicSnapshot: vi.fn(async () => ({
+    predictions: [],
+    labelCounts: [],
+    predictedConversationCount: 0,
+    totalConversationCount: 0
+  })),
   listImports: vi.fn(async () => []),
   getImportDetails: vi.fn(),
   deleteImport: vi.fn(),
@@ -66,6 +72,10 @@ vi.mock("./features/ask/AskScreen", () => ({
 
 vi.mock("./features/graph/GraphScreen", () => ({
   GraphScreen: () => <main data-testid="graph-screen">Graph route</main>
+}));
+
+vi.mock("./features/ml/MlTopicsScreen", () => ({
+  MlTopicsScreen: () => <main data-testid="ml-screen">ML route</main>
 }));
 
 vi.mock("./features/conversations/ConversationsScreen", () => ({

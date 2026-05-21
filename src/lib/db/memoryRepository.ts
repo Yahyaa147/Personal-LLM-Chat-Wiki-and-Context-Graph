@@ -7,6 +7,7 @@ import type {
   ConversationSummary,
   ImportSummary,
   MessageRole,
+  MlTopicSnapshot,
   RagAnswerModel,
   RagIndexStatus,
   SearchResult,
@@ -248,6 +249,15 @@ export class MemoryContextGraphRepository implements ContextGraphRepository {
               !["Claude", "ChatGPT", "Gemini"].includes(sourceImport.source))
         ).length
       }
+    };
+  }
+
+  async getMlTopicSnapshot(): Promise<MlTopicSnapshot> {
+    return {
+      predictions: [],
+      labelCounts: [],
+      predictedConversationCount: 0,
+      totalConversationCount: this.importedConversations().length
     };
   }
 

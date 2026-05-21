@@ -7,6 +7,7 @@ import type {
   ConversationSummary,
   ImportSummary,
   MessageRole,
+  MlTopicSnapshot,
   RagAnswerModel,
   RagIndexStatus,
   SearchResult,
@@ -400,6 +401,68 @@ export class SqliteContextGraphRepository implements ContextGraphRepository {
         untitledConversationCount: Number(dataQuality?.untitledConversationCount ?? 0),
         invalidImportRecordCount: Number(dataQuality?.invalidImportRecordCount ?? 0)
       }
+    };
+  }
+
+  async getMlTopicSnapshot(): Promise<MlTopicSnapshot> {
+    const [totalRows, predictionRows] = await Promise.all([
+      this.select<{ conversationCount: number }>(
+        `
+        SELECT COUNT(*) AS conversationCount
+        FROM conversations c
+        JOIN source_imports si ON si.id = c.source_import_id
+        WHERE si.status = 'imported'
+      `
+      ),
+      this.select<MlTopicPredictionRow>(
+        `
+        SELECT
+          c.id AS conversationId,
+          COALESCE(c.title, 'Untitled conversation') AS title,
+          p.predicted_label AS predictedLabel,
+          p.confidence,
+          p.model_name AS modelName,
+          p.predicted_at AS predictedAt
+        FROM ml_topic_predictions p
+        JOIN conversations c ON c.id = p.conversation_id
+        JOIN source_imports si ON si.id = c.source_import_id
+        WHERE si.status = 'imported'
+        ORDER BY p.predicted_label ASC, p.confidence DESC, c.title ASC
+      `
+      )
+    ]);
+
+    const predictions = predictionRows.map((row) => ({
+      conversationId: row.conversationId,
+      title: row.title,
+      predictedLabel: row.predictedLabel,
+      confidence: Number(row.confidence),
+      modelName: row.modelName,
+      predictedAt: row.predictedAt
+    }));
+    const grouped = new Map<string, { count: number; confidenceTotal: number }>();
+    for (const prediction of predictions) {
+      const current = grouped.get(prediction.predictedLabel) ?? { count: 0, confidenceTotal: 0 };
+      current.count += 1;
+      current.confidenceTotal += prediction.confidence;
+      grouped.set(prediction.predictedLabel, current);
+    }
+
+    const predictionDates = predictions.map((prediction) => prediction.predictedAt).sort();
+
+    return {
+      predictions,
+      labelCounts: [...grouped.entries()]
+        .map(([label, value]) => ({
+          label,
+          count: value.count,
+          averageConfidence: value.count > 0 ? value.confidenceTotal / value.count : 0
+        }))
+        .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label)),
+      predictedConversationCount: predictions.length,
+      totalConversationCount: Number(totalRows[0]?.conversationCount ?? 0),
+      modelName: predictions[0]?.modelName,
+      lastPredictedAt: predictionDates[predictionDates.length - 1]
     };
   }
 
@@ -1099,6 +1162,15 @@ type DataQualityRow = {
   noPreviewConversationCount: number;
   untitledConversationCount: number;
   invalidImportRecordCount: number;
+};
+
+type MlTopicPredictionRow = {
+  conversationId: string;
+  title: string;
+  predictedLabel: string;
+  confidence: number;
+  modelName: string;
+  predictedAt: string;
 };
 
 type RagIndexStatusRow = {

@@ -13,3 +13,8 @@ exports/
 *.sqlite
 *.db
 .env
+
+# Local ML outputs generated from the user's private archive.
+ml/conversation_labels*.csv
+ml/predictions.csv
+ml/model/

@@ -7,6 +7,7 @@ import type {
   ConversationSummary,
   ImportSummary,
   MessageRole,
+  MlTopicSnapshot,
   RagIndexStatus,
   SearchResult
 } from "../types";
@@ -134,6 +135,7 @@ export interface ContextGraphRepository {
   saveChunks(records: ChunkRecordInput[]): Promise<void>;
   createProcessingJob(record: ProcessingJobInput): Promise<void>;
   getArchiveStats(): Promise<ArchiveStats>;
+  getMlTopicSnapshot(): Promise<MlTopicSnapshot>;
   listImports(): Promise<ImportSummary[]>;
   getImportDetails(importId: string): Promise<ImportSummary | undefined>;
   deleteImport(importId: string): Promise<void>;

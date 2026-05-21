@@ -368,4 +368,133 @@ describe("AskScreen", () => {
     expect(screen.getByText("Invalid [S99]")).toBeInTheDocument();
     expect(screen.getByText("No valid citation")).toBeInTheDocument();
   });
+
+  it("keeps Ask turns visible, sends compact history, and starts a new chat", async () => {
+    const storage = {
+      getRagIndexStatus: vi.fn().mockResolvedValue({
+        provider: "Gemini",
+        embeddingModel: "gemini-embedding-001",
+        answerModel: "gemini-3.1-flash-lite",
+        hasApiKey: true,
+        totalChunks: 2,
+        embeddedChunks: 2,
+        missingChunks: 0,
+        staleChunks: 0,
+        ready: true
+      }),
+      askArchive: vi
+        .fn()
+        .mockResolvedValueOnce(makeAnswer("First topic?", "First answer. [S1]", "First plan", "First snippet"))
+        .mockResolvedValueOnce(makeAnswer("What about it?", "Second answer. [S1]", "Second plan", "Second snippet"))
+        .mockResolvedValueOnce(makeAnswer("Fresh topic?", "Fresh answer. [S1]", "Fresh plan", "Fresh snippet"))
+    } as unknown as AppStorage;
+
+    render(<AskScreen storage={storage} onOpenConversation={vi.fn()} />);
+    const questionInput = await screen.findByPlaceholderText(/Ask what your archive says/i);
+
+    fireEvent.change(questionInput, { target: { value: "First topic?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(await screen.findByText("First answer. [S1]")).toBeInTheDocument();
+    expect(storage.askArchive).toHaveBeenNthCalledWith(1, "First topic?", []);
+
+    fireEvent.change(questionInput, { target: { value: "What about it?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(await screen.findByText("Second answer. [S1]")).toBeInTheDocument();
+    expect(screen.getByText("First answer. [S1]")).toBeInTheDocument();
+    expect(storage.askArchive).toHaveBeenNthCalledWith(
+      2,
+      "What about it?",
+      [
+        expect.objectContaining({
+          question: "First topic?",
+          answer: "First answer. [S1]",
+          status: "answered",
+          sources: [
+            expect.objectContaining({
+              conversationTitle: "First plan",
+              snippet: "First snippet",
+              score: 0.91
+            })
+          ]
+        })
+      ]
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /New Chat/i }));
+    expect(screen.queryByText("First answer. [S1]")).not.toBeInTheDocument();
+    expect(screen.queryByText("Second answer. [S1]")).not.toBeInTheDocument();
+
+    fireEvent.change(questionInput, { target: { value: "Fresh topic?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(await screen.findByText("Fresh answer. [S1]")).toBeInTheDocument();
+    expect(storage.askArchive).toHaveBeenNthCalledWith(3, "Fresh topic?", []);
+  });
 });
+
+function makeAnswer(question: string, answer: string, conversationTitle: string, snippet: string) {
+  return {
+    question,
+    answer,
+    status: "answered",
+    provider: "Gemini",
+    model: "gemini-3.1-flash-lite",
+    generatedAt: "2024-01-01T00:00:02.000Z",
+    usage: {
+      inputTokens: 100,
+      outputTokens: 20,
+      totalTokens: 120
+    },
+    diagnostics: {
+      chunksSearched: 2,
+      candidateCount: 1,
+      rejectedCandidateCount: 0,
+      sourcesReturned: 1,
+      hasEnoughEvidence: true,
+      evidenceStatus: "supported",
+      topScore: 0.91,
+      topScores: [
+        {
+          sourceNumber: 1,
+          score: 0.91,
+          vectorScore: 0.8,
+          keywordScore: 0.9,
+          rerankScore: 0.91,
+          exactMatch: false,
+          titleMatch: true,
+          conversationTitle,
+          chunkId: "chunk-1"
+        }
+      ],
+      rerankModeUsed: "local",
+      usageType: "provider",
+      citationQuality: {
+        status: "pass",
+        citedSourceNumbers: [1],
+        invalidCitations: [],
+        uncitedSourceNumbers: [],
+        uncitedClaimCount: 0,
+        checkedSentenceCount: 1,
+        claimRows: []
+      }
+    },
+    sources: [
+      {
+        id: "S1",
+        sourceNumber: 1,
+        chunkId: "chunk-1",
+        conversationId: "conv-1",
+        conversationTitle,
+        messageId: "msg-1",
+        role: "assistant",
+        snippet,
+        text: snippet,
+        score: 0.91,
+        vectorScore: 0.8,
+        keywordScore: 0.9,
+        rerankScore: 0.91,
+        exactMatch: false,
+        titleMatch: true
+      }
+    ]
+  };
+}

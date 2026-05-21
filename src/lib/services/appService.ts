@@ -7,9 +7,11 @@ import type {
   ConversationSummary,
   ImportReceipt,
   ImportSummary,
+  MlTopicSnapshot,
   PickedImportFile,
   PreparedImport,
   RagAnswer,
+  RagAskHistoryTurn,
   RagIndexProgress,
   RagIndexReceipt,
   RagIndexStatus,
@@ -24,6 +26,7 @@ export interface AppStorage {
   previewImport(file: PickedImportFile): Promise<PreparedImport>;
   confirmImport(preparedImport: PreparedImport): Promise<ImportReceipt>;
   getArchiveStats(): Promise<ArchiveStats>;
+  getMlTopicSnapshot(): Promise<MlTopicSnapshot>;
   listImports(): Promise<ImportSummary[]>;
   getImportDetails(importId: string): Promise<ImportSummary | undefined>;
   deleteImport(importId: string): Promise<void>;
@@ -38,7 +41,7 @@ export interface AppStorage {
   buildRagIndex(onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt>;
   buildGraphRagIndex(options?: ConversationGraphOptions, onProgress?: (progress: RagIndexProgress) => void): Promise<RagIndexReceipt>;
   semanticSearch(query: string): Promise<SemanticSearchResult[]>;
-  askArchive(question: string): Promise<RagAnswer>;
+  askArchive(question: string, history?: RagAskHistoryTurn[]): Promise<RagAnswer>;
 }
 
 export class AppService implements AppStorage {
@@ -62,6 +65,10 @@ export class AppService implements AppStorage {
 
   getArchiveStats(): Promise<ArchiveStats> {
     return this.repository.getArchiveStats();
+  }
+
+  getMlTopicSnapshot(): Promise<MlTopicSnapshot> {
+    return this.repository.getMlTopicSnapshot();
   }
 
   listImports(): Promise<ImportSummary[]> {
@@ -138,7 +145,7 @@ export class AppService implements AppStorage {
     return this.ragService.semanticSearch(query);
   }
 
-  askArchive(question: string): Promise<RagAnswer> {
-    return this.ragService.askArchive(question);
+  askArchive(question: string, history?: RagAskHistoryTurn[]): Promise<RagAnswer> {
+    return this.ragService.askArchive(question, history);
   }
 }
