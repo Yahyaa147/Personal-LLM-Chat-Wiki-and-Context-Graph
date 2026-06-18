@@ -13,6 +13,7 @@ exports/
 *.sqlite
 *.db
 .env
+*.log
 
 # Local ML outputs generated from the user's private archive.
 ml/conversation_labels*.csv
